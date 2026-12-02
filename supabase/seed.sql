@@ -1,0 +1,1 @@
+-- Base local usa somente contas e fixtures de teste criadas pelos testes.
