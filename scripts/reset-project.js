@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* eslint @typescript-eslint/no-require-imports: off */
 
 /**
  * This script is used to reset the project to a blank state.

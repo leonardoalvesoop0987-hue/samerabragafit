@@ -4,9 +4,13 @@ App Android/iOS da consultoria Sâmera Braga. A base usa Expo, React Native, Typ
 
 ## Estado atual
 
-O app tem áreas de demonstração com dados fictícios e áreas privadas protegidas por sessão e perfil. A autenticação inclui callback web/nativo, recuperação de senha, MFA TOTP para a equipe e convite de aluno com token de uso único, confirmação de e-mail e vínculo no banco. A lista privada da equipe lê alunos do Supabase; as telas de treino, catálogo, editor e progresso ainda estão em demonstração.
+O app mantém demonstrações com dados fictícios separadas das áreas privadas protegidas por sessão e perfil. A autenticação inclui callback web/nativo, recuperação de senha, MFA TOTP para a equipe e convite de aluno por RPC idempotente, confirmação de e-mail e vínculo no banco.
 
-O registro de etapas, evidências e pendências está em [PROGRESSO.md](PROGRESSO.md). A especificação do produto e o plano integral estão na pasta-pai deste repositório.
+As telas privadas incluem painel e menu da consultoria, lista de alunos, catálogo, editor e publicação versionada de rotinas, execução offline em SQLite, histórico/frequência, feedback, configurações, ajuda, finanças, equipe, privacidade, avaliações, arquivos privados, avisos e faturas do aluno. O projeto Supabase `uddzljltlszvhkhnxxpz` tem 11 migrations aplicadas e passou 127 casos pgTAP. O projeto ainda não tem titular, workspace nem contas de teste; o fluxo autenticado depende da configuração de Auth e e-mail. A reprodução de mídia e a retomada offline precisam de verificação em Android e iPhone.
+
+As capturas atuais das páginas estão em [artifacts/previews/revisao-2026-12-05](artifacts/previews/revisao-2026-12-05/README.md). Elas foram feitas com dados fictícios; as rotas privadas sem sessão mostram o login.
+
+O registro de etapas, evidências e pendências está em [PROGRESSO.md](PROGRESSO.md). A lista de rotas, ações, permissões e verificações está em [MATRIZ_ACOES_PRIVADAS.md](MATRIZ_ACOES_PRIVADAS.md). A especificação do produto e o plano integral estão na pasta-pai deste repositório.
 
 ## Ambiente local
 

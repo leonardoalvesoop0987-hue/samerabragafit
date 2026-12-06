@@ -26,15 +26,23 @@ select set_config('request.jwt.claim.sub', '11000000-0000-0000-0000-000000000001
 select set_config('request.jwt.claim.email', 'owner@example.test', true);
 select set_config('request.jwt.claim.aal', 'aal2', true);
 select set_config('request.jwt.claims', '{"sub":"11000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner@example.test","aal":"aal2"}', true);
-select set_config('test.created_student', public.create_student('21000000-0000-0000-0000-000000000001', 'Nova Aluna', ' NOVA@example.test ')::text, true);
+select set_config('test.created_student', student_id::text, true)
+from public.create_student_invite_request(
+  '21000000-0000-0000-0000-000000000001',
+  '41000000-0000-0000-0000-000000000001',
+  'Nova Aluna',
+  ' NOVA@example.test ',
+  null
+);
 reset role;
 select is((select status from public.students where id = current_setting('test.created_student')::uuid), 'pending', 'cadastro inicia pendente e sem vínculo');
 select is((select email from public.students where id = current_setting('test.created_student')::uuid), 'nova@example.test', 'e-mail é normalizado antes de salvar');
 set local role authenticated;
-select throws_ok($$select public.create_student('21000000-0000-0000-0000-000000000001', 'Sem e-mail', null)$$, '22023', 'Invalid student details', 'cadastro sem e-mail válido é recusado');
+select throws_ok($$select * from public.create_student_invite_request('21000000-0000-0000-0000-000000000001', '41000000-0000-0000-0000-000000000002', 'Sem e-mail', null, null)$$, '22023', 'Invalid student details', 'cadastro sem e-mail válido é recusado');
 select set_config('test.invite.one', token, true) from public.create_student_invite('31000000-0000-0000-0000-000000000001');
 select set_config('test.invite.two', token, true) from public.create_student_invite('31000000-0000-0000-0000-000000000002');
-select set_config('test.invite.three', token, true) from public.create_student_invite('31000000-0000-0000-0000-000000000003');
+select set_config('test.invite.three', token, true), set_config('test.invite.three.id', invite_id::text, true)
+from public.create_student_invite('31000000-0000-0000-0000-000000000003');
 select set_config('test.invite.four', token, true) from public.create_student_invite('31000000-0000-0000-0000-000000000004');
 
 select ok(length(current_setting('test.invite.one')) = 64, 'convite gera token aleatório de 256 bits');
@@ -72,7 +80,7 @@ select set_config('request.jwt.claim.sub', '11000000-0000-0000-0000-000000000001
 select set_config('request.jwt.claim.email', 'owner@example.test', true);
 select set_config('request.jwt.claim.aal', 'aal2', true);
 select set_config('request.jwt.claims', '{"sub":"11000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner@example.test","aal":"aal2"}', true);
-select public.revoke_student_invite(id) from public.student_invites where student_id = '31000000-0000-0000-0000-000000000003';
+select public.revoke_student_invite(current_setting('test.invite.three.id')::uuid);
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '11000000-0000-0000-0000-000000000004', true);

@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Linking, Share, Text } from 'react-native';
+import { router } from 'expo-router';
+
+import { useAuth } from '@/features/auth/auth-context';
+import { type AccountArea } from '@/features/auth/account-area';
+import { getSupabaseClient } from '@/lib/supabase';
+
+import { loadCoachWorkspaceProfile, loadPublicHelpProfile, loadStudentWorkspaceProfile, type WorkspaceProfile } from './account-service';
+import { AccountAction, AccountButton, AccountLoader, AccountMessage, AccountPage, AccountPanel, accountStyles } from './account-ui';
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : 'Não foi possível carregar os dados de ajuda.';
+}
+
+export function HelpScreen() {
+  const { session, area } = useAuth();
+  return <HelpContent key={`${area ?? 'public'}:${session?.user.id ?? 'public'}`} userId={session?.user.id} area={area} hasSession={Boolean(session)} />;
+}
+
+function HelpContent({ userId, area, hasSession }: { userId?: string; area: AccountArea | null; hasSession: boolean }) {
+  const [profile, setProfile] = useState<Pick<WorkspaceProfile, 'presentation' | 'support_whatsapp' | 'support_email' | 'public_contact_enabled'> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const reload = useCallback(async () => {
+    const client = getSupabaseClient();
+    if (!client) { setProfile(null); return; }
+    if (userId && area === 'coach') {
+      const workspace = await loadCoachWorkspaceProfile(client, userId);
+      setProfile(workspace);
+      return;
+    }
+    if (userId && area === 'student') {
+      const workspace = await loadStudentWorkspaceProfile(client, userId);
+      setProfile(workspace);
+      return;
+    }
+    setProfile(await loadPublicHelpProfile(client));
+  }, [area, userId]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(reload).catch((loadError: unknown) => { if (active) setError(errorMessage(loadError)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  async function openWhatsApp() {
+    const digits = (profile?.support_whatsapp ?? '').replace(/\D/g, '');
+    if (!digits) return;
+    const url = `https://wa.me/${digits}?text=${encodeURIComponent('Olá, preciso de ajuda com o app.')}`;
+    try { await Linking.openURL(url); setNotice('O canal de atendimento foi aberto.'); }
+    catch { setError('Não foi possível abrir o WhatsApp. Use “Compartilhar contato” para copiar o número.'); }
+  }
+
+  async function openEmail() {
+    if (!profile?.support_email) return;
+    try { await Linking.openURL(`mailto:${profile.support_email}`); setNotice('Seu aplicativo de e-mail foi aberto.'); }
+    catch { setError('Não foi possível abrir um aplicativo de e-mail. Compartilhe o endereço para copiá-lo.'); }
+  }
+
+  async function shareContact() {
+    const contact = profile?.support_whatsapp || profile?.support_email;
+    if (!contact) return;
+    try { await Share.share({ message: `Contato da consultoria: ${contact}` }); }
+    catch { setError('Não foi possível abrir as opções para compartilhar o contato.'); }
+  }
+
+  return (
+    <AccountPage title="Ajuda" subtitle="Orientações para entrar, recuperar sua conta e usar os recursos disponíveis.">
+      {loading ? <AccountLoader label="Carregando contatos…" /> : null}
+      <AccountMessage kind="error">{error}</AccountMessage>
+      <AccountMessage kind="success">{notice}</AccountMessage>
+      {profile?.presentation ? <AccountPanel title="Sobre a consultoria"><Text style={accountStyles.body}>{profile.presentation}</Text></AccountPanel> : null}
+      {profile?.support_whatsapp || profile?.support_email ? (
+        <AccountPanel title="Falar com a consultoria">
+          {profile.support_whatsapp ? <AccountAction label="Abrir WhatsApp" detail={profile.support_whatsapp} onPress={() => void openWhatsApp()} /> : null}
+          {profile.support_email ? <AccountAction label="Enviar e-mail" detail={profile.support_email} onPress={() => void openEmail()} /> : null}
+          <AccountButton label="Compartilhar ou copiar contato" secondary onPress={() => void shareContact()} />
+        </AccountPanel>
+      ) : (
+        <AccountPanel title="Contato">
+          <Text style={accountStyles.muted}>{loading ? 'Buscando os canais configurados.' : 'O contato ainda não foi liberado para esta tela. Se você já tem conta, entre para ver o canal da sua consultoria.'}</Text>
+          {profile && !profile.public_contact_enabled && !hasSession ? <Text style={accountStyles.muted}>A consultoria ainda não publicou um telefone ou e-mail de suporte.</Text> : null}
+        </AccountPanel>
+      )}
+      <AccountPanel title="Acesso e recuperação">
+        <AccountAction label="Esqueci minha senha" detail="Receber um link de recuperação por e-mail" onPress={() => router.push('/forgot-password')} />
+        {!hasSession ? <AccountAction label="Entrar na conta" detail="Acessar a área privada da consultoria" onPress={() => router.push('/login')} /> : null}
+        {area === 'coach' ? <AccountAction label="Convidar aluno" detail="Criar um link de acesso com prazo" onPress={() => router.push('/invite-student')} /> : null}
+        {area === 'student' ? <AccountAction label="Abrir treinos" detail="Consultar a rotina publicada" onPress={() => router.push('/(student)/training')} /> : null}
+      </AccountPanel>
+      <AccountPanel title="Dúvidas rápidas">
+        <Text style={accountStyles.strong}>Não consigo entrar</Text>
+        <Text style={accountStyles.muted}>Confira o endereço de e-mail, use a recuperação de senha e abra o link no mesmo aparelho. Se o link expirou, peça outro.</Text>
+        <Text style={accountStyles.strong}>O treino não aparece</Text>
+        <Text style={accountStyles.muted}>A rotina só aparece depois que a Sâmera publica uma versão para o seu vínculo ativo. Atualize a tela e confira se entrou na conta certa.</Text>
+        <Text style={accountStyles.strong}>A fatura está diferente</Text>
+        <Text style={accountStyles.muted}>As faturas do app usam valores em reais e registros de baixa manual. Para contestar uma cobrança, fale pelo contato acima.</Text>
+      </AccountPanel>
+      <AccountMessage kind="muted">As mensagens enviadas pelo atalho do WhatsApp são genéricas e não levam dados de treino ou cobrança.</AccountMessage>
+    </AccountPage>
+  );
+}

@@ -1,5 +1,5 @@
-import { PrivateAreaScreen } from '@/features/auth/private-area-screen';
+import { CoachDashboardScreen } from '@/features/account/coach-overview-screens';
 
 export default function CoachHome() {
-  return <PrivateAreaScreen title="Painel da consultoria" />;
+  return <CoachDashboardScreen />;
 }

@@ -14,7 +14,7 @@ function routeToken(value: string | string[] | undefined) {
 export default function AcceptInviteScreen() {
   const { token: rawToken } = useLocalSearchParams<{ token?: string | string[] }>();
   const token = routeToken(rawToken);
-  const { session, isLoading } = useAuth();
+  const { session, isLoading, refreshAccountArea } = useAuth();
   const attempted = useRef(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -35,6 +35,12 @@ export default function AcceptInviteScreen() {
         setMessage('O convite venceu, já foi usado ou pertence a outro e-mail. Peça um novo convite à Sâmera.');
         return;
       }
+      const area = await refreshAccountArea(session.user.id);
+      if (area !== 'student') {
+        attempted.current = false;
+        setMessage('O convite foi aceito, mas o vínculo da conta ainda não foi confirmado. Confira a rede e tente novamente.');
+        return;
+      }
       router.replace('/(student)');
     } catch {
       attempted.current = false;
@@ -42,7 +48,7 @@ export default function AcceptInviteScreen() {
     } finally {
       setBusy(false);
     }
-  }, [session, token]);
+  }, [refreshAccountArea, session, token]);
 
   useEffect(() => {
     if (!isLoading && session) void accept();

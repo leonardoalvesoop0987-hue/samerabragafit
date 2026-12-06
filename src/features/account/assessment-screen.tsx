@@ -1,0 +1,205 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+import { router } from 'expo-router';
+
+import { useAuth } from '@/features/auth/auth-context';
+import { getCoachWorkspaceId } from '@/features/coach/student-service';
+import { getSupabaseClient } from '@/lib/supabase';
+
+import { AccountButton, AccountField, AccountLoader, AccountMessage, AccountPage, AccountPanel, accountStyles } from './account-ui';
+
+type AssessmentField = { key: string; label: string; required: boolean };
+type Template = { id: string; workspace_id: string; name: string; version: number; fields: AssessmentField[]; active: boolean };
+type RecordRow = {
+  id: string; workspace_id: string; student_id: string; template_name: string; template_version: number;
+  fields_snapshot: AssessmentField[]; answers: Record<string, string>; status: 'requested' | 'submitted' | 'reviewed' | 'cancelled';
+  result_note: string | null; created_at: string; students?: { full_name: string } | { full_name: string }[] | null;
+};
+type Student = { id: string; full_name: string };
+
+function messageFor(error: unknown) { return error instanceof Error ? error.message : 'Não foi possível atualizar as avaliações.'; }
+
+export function AssessmentsScreen() {
+  const { session, area } = useAuth();
+  const isCoach = area === 'coach';
+  const [workspaceId, setWorkspaceId] = useState('');
+  const [students, setStudents] = useState<Student[]>([]);
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [records, setRecords] = useState<RecordRow[]>([]);
+  const [canReadAssessments, setCanReadAssessments] = useState(false);
+  const [canManageAssessments, setCanManageAssessments] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const reload = useCallback(async () => {
+    const client = getSupabaseClient();
+    if (!client || !session?.user.id) throw new Error('Entre na sua conta para consultar avaliações.');
+    if (isCoach) {
+      const workspace = await getCoachWorkspaceId(client, session.user.id);
+      const [readPermission, managePermission] = await Promise.all([
+        client.rpc('has_workspace_permission', { target_workspace: workspace, target_permission: 'assessments.read' }),
+        client.rpc('has_workspace_permission', { target_workspace: workspace, target_permission: 'assessments.manage' }),
+      ]);
+      if (readPermission.error) throw readPermission.error;
+      if (managePermission.error) throw managePermission.error;
+      const canRead = Boolean(readPermission.data || managePermission.data);
+      const canManage = Boolean(managePermission.data);
+      setCanReadAssessments(canRead);
+      setCanManageAssessments(canManage);
+      if (!canRead) {
+        setStudents([]); setTemplates([]); setRecords([]);
+        throw new Error('Seu papel não permite consultar avaliações desta consultoria.');
+      }
+      const [studentRows, templateRows, assessmentRows] = await Promise.all([
+        client.from('students').select('id,full_name').eq('workspace_id', workspace).eq('status', 'active').order('full_name'),
+        client.from('assessment_templates').select('id,workspace_id,name,version,fields,active').eq('workspace_id', workspace).eq('active', true).order('name'),
+        client.from('student_assessments').select('id,workspace_id,student_id,template_name,template_version,fields_snapshot,answers,status,result_note,created_at,students(full_name)').eq('workspace_id', workspace).order('created_at', { ascending: false }),
+      ]);
+      if (studentRows.error) throw studentRows.error;
+      if (templateRows.error) throw templateRows.error;
+      if (assessmentRows.error) throw assessmentRows.error;
+      setWorkspaceId(workspace);
+      setStudents((studentRows.data ?? []) as Student[]);
+      setTemplates((templateRows.data ?? []) as unknown as Template[]);
+      setRecords((assessmentRows.data ?? []) as unknown as RecordRow[]);
+    } else {
+      const { data, error: listError } = await client.from('student_assessments')
+        .select('id,workspace_id,student_id,template_name,template_version,fields_snapshot,answers,status,result_note,created_at')
+        .order('created_at', { ascending: false });
+      if (listError) throw listError;
+      setRecords((data ?? []) as unknown as RecordRow[]);
+    }
+    setError('');
+  }, [isCoach, session?.user.id]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    void reload().catch((loadError: unknown) => { if (active) setError(messageFor(loadError)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  async function publishTemplate() {
+    const client = getSupabaseClient();
+    if (!client || !canManageAssessments) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const { error: publishError } = await client.rpc('publish_assessment_template', {
+        target_workspace: workspaceId,
+        template_name: 'Avaliação inicial',
+        target_fields: [
+          { key: 'weight_kg', label: 'Peso (kg)', required: false },
+          { key: 'measurements', label: 'Medidas e observações', required: true },
+        ],
+      });
+      if (publishError) throw publishError;
+      setNotice('Nova versão do modelo publicada. Avaliações já enviadas preservam a versão anterior.');
+      await reload();
+    } catch (publishError) { setError(messageFor(publishError)); }
+    finally { setSaving(false); }
+  }
+
+  async function requestAssessment(student: Student) {
+    const client = getSupabaseClient();
+    const template = templates[0];
+    if (!client || !template || !canManageAssessments) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const { error: requestError } = await client.rpc('request_student_assessment', { target_student: student.id, target_template: template.id });
+      if (requestError) throw requestError;
+      setNotice(`Solicitação enviada para ${student.full_name}.`);
+      await reload();
+    } catch (requestError) { setError(messageFor(requestError)); }
+    finally { setSaving(false); }
+  }
+
+  async function submitAnswers(record: RecordRow, answers: Record<string, string>) {
+    const client = getSupabaseClient();
+    if (!client) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const { error: submitError } = await client.rpc('submit_student_assessment', { target_assessment: record.id, target_answers: answers });
+      if (submitError) throw submitError;
+      setNotice('Respostas enviadas para a consultoria.');
+      await reload();
+    } catch (submitError) { setError(messageFor(submitError)); }
+    finally { setSaving(false); }
+  }
+
+  async function review(record: RecordRow, note: string) {
+    const client = getSupabaseClient();
+    if (!client || !canManageAssessments) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const { error: reviewError } = await client.rpc('review_student_assessment', { target_assessment: record.id, review_note: note });
+      if (reviewError) throw reviewError;
+      setNotice('Avaliação revisada. O resultado já está visível para o aluno.');
+      await reload();
+    } catch (reviewError) { setError(messageFor(reviewError)); }
+    finally { setSaving(false); }
+  }
+
+  return <AccountPage title="Avaliações" subtitle={isCoach ? 'Solicite avaliações e revise respostas com modelos versionados.' : 'Responda as solicitações da consultoria e consulte os resultados revisados.'}>
+    {loading ? <AccountLoader label="Carregando avaliações…" /> : null}
+    <AccountMessage kind="error">{error}</AccountMessage><AccountMessage kind="success">{notice}</AccountMessage>
+    {isCoach ? <>
+      {canReadAssessments ? <AccountPanel title="Modelo de avaliação">
+        {templates[0] ? <Text style={accountStyles.body}>{templates[0].name} · versão {templates[0].version} · {templates[0].fields.length} campos</Text> : <Text style={accountStyles.muted}>Ainda não há um modelo publicado.</Text>}
+        <Text style={accountStyles.muted}>O modelo inicial coleta peso (opcional) e medidas/observações. As respostas ficam privadas para o aluno e a equipe autorizada.</Text>
+        {canManageAssessments ? <AccountButton label={saving ? 'Publicando…' : templates.length ? 'Publicar nova versão' : 'Publicar modelo inicial'} secondary disabled={saving} onPress={() => void publishTemplate()} /> : <Text style={accountStyles.muted}>Seu papel permite consultar modelos, sem publicar versões.</Text>}
+      </AccountPanel> : <AccountMessage kind="muted">Seu papel não permite consultar avaliações desta consultoria.</AccountMessage>}
+      {canManageAssessments ? <AccountPanel title="Solicitar ao aluno">
+        {!templates[0] ? <Text style={accountStyles.muted}>Publique um modelo para liberar as solicitações.</Text> : students.length === 0 ? <Text style={accountStyles.muted}>Não há alunos ativos vinculados.</Text> : students.map((student) => <View key={student.id} style={styles.row}>
+          <Text style={accountStyles.strong}>{student.full_name}</Text>
+          <AccountButton label="Enviar avaliação" secondary disabled={saving} onPress={() => void requestAssessment(student)} />
+        </View>)}
+      </AccountPanel> : null}
+      <AccountPanel title="Respostas recebidas">
+        {!canReadAssessments ? <Text style={accountStyles.muted}>Sem permissão para consultar respostas.</Text> : records.length === 0 ? <Text style={accountStyles.muted}>Nenhuma avaliação foi solicitada.</Text> : records.map((record) => <CoachRecord key={`${record.id}:${record.status}:${record.result_note ?? ''}`} record={record} saving={saving} onReview={review} canReview={canManageAssessments} />)}
+      </AccountPanel>
+    </> : <AccountPanel title="Minhas solicitações">
+      {records.length === 0 ? <Text style={accountStyles.muted}>Sua consultoria ainda não enviou uma avaliação.</Text> : records.map((record) => <StudentRecord key={`${record.id}:${record.status}:${JSON.stringify(record.answers)}`} record={record} saving={saving} onSubmit={submitAnswers} />)}
+    </AccountPanel>}
+    <AccountButton label="Ajuda e privacidade" secondary onPress={() => router.push('/help')} />
+  </AccountPage>;
+}
+
+function statusLabel(status: RecordRow['status']) {
+  return status === 'requested' ? 'Aguardando resposta' : status === 'submitted' ? 'Aguardando revisão' : status === 'reviewed' ? 'Revisada' : 'Cancelada';
+}
+
+function CoachRecord({ record, saving, onReview, canReview }: { record: RecordRow; saving: boolean; onReview: (record: RecordRow, note: string) => Promise<void>; canReview: boolean }) {
+  const student = Array.isArray(record.students) ? record.students[0] : record.students;
+  const [note, setNote] = useState(record.result_note ?? '');
+  return <View style={styles.row}>
+    <Text style={accountStyles.strong}>{student?.full_name ?? 'Aluno'} · {record.template_name} v{record.template_version}</Text>
+    <Text style={accountStyles.muted}>{statusLabel(record.status)} · {new Date(record.created_at).toLocaleDateString('pt-BR')}</Text>
+    {record.status !== 'requested' ? record.fields_snapshot.map((field) => <Text key={field.key} style={accountStyles.body}>{field.label}: {record.answers[field.key] || '—'}</Text>) : null}
+    {record.status === 'submitted' && canReview ? <>
+      <AccountField label="Resultado e orientação" value={note} onChangeText={setNote} multiline maxLength={2000} placeholder="Registre uma devolutiva objetiva para o aluno" />
+      <AccountButton label="Publicar revisão" disabled={saving || !note.trim()} onPress={() => void onReview(record, note)} />
+    </> : null}
+    {record.status === 'reviewed' && record.result_note ? <Text style={accountStyles.body}>{record.result_note}</Text> : null}
+  </View>;
+}
+
+function StudentRecord({ record, saving, onSubmit }: { record: RecordRow; saving: boolean; onSubmit: (record: RecordRow, answers: Record<string, string>) => Promise<void> }) {
+  const [answers, setAnswers] = useState<Record<string, string>>(record.answers ?? {});
+  return <View style={styles.row}>
+    <Text style={accountStyles.strong}>{record.template_name} · versão {record.template_version}</Text>
+    <Text style={accountStyles.muted}>{statusLabel(record.status)} · {new Date(record.created_at).toLocaleDateString('pt-BR')}</Text>
+    {record.status === 'requested' ? <>
+      {record.fields_snapshot.map((field) => <AccountField key={field.key} label={`${field.label}${field.required ? ' *' : ''}`} value={answers[field.key] ?? ''} onChangeText={(value) => setAnswers((current) => ({ ...current, [field.key]: value }))} keyboardType={field.key === 'weight_kg' ? 'decimal-pad' : 'default'} multiline={field.key !== 'weight_kg'} />)}
+      <AccountButton label="Enviar respostas" disabled={saving} onPress={() => void onSubmit(record, answers)} />
+    </> : null}
+    {record.status === 'reviewed' ? <>
+      {record.fields_snapshot.map((field) => <Text key={field.key} style={accountStyles.body}>{field.label}: {record.answers[field.key] || '—'}</Text>)}
+      <Text style={accountStyles.strong}>Resultado da consultoria</Text><Text style={accountStyles.body}>{record.result_note}</Text>
+    </> : null}
+  </View>;
+}
+
+const styles = { row: { gap: 10, borderTopWidth: 1, borderTopColor: '#E8E6EA', paddingTop: 12 } };

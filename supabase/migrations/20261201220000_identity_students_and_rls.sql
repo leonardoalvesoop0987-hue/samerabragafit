@@ -58,7 +58,7 @@ create table public.student_invites (
   revoked_at timestamptz,
   created_by uuid not null references public.profiles (id) on delete restrict,
   created_at timestamptz not null default now(),
-  check ((accepted_at is null) or (accepted_by is not null and revoked_at is null)),
+  check ((accepted_at is null) or revoked_at is null),
   check (expires_at > created_at)
 );
 

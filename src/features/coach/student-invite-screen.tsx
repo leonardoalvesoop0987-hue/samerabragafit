@@ -1,12 +1,12 @@
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform, Pressable, SafeAreaView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/constants/theme';
 import { ProtectedArea } from '@/features/auth/protected-area';
 import { useAuth } from '@/features/auth/auth-context';
-import { createStudentInvite } from './student-service';
+import { createInviteRequestId, createStudentInvite, reissueStudentInvite } from './student-service';
 import { getSupabaseClient } from '@/lib/supabase';
 
 function InviteForm() {
@@ -15,8 +15,18 @@ function InviteForm() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [inviteUrl, setInviteUrl] = useState('');
+  const [studentId, setStudentId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const requestId = useRef<string | null>(null);
+
+  function updateInput(update: () => void) {
+    update();
+    requestId.current = null;
+    setInviteUrl('');
+    setStudentId(null);
+    setMessage('');
+  }
 
   async function createAndShare() {
     const normalizedEmail = email.trim().toLowerCase();
@@ -33,14 +43,46 @@ function InviteForm() {
     setBusy(true);
     setMessage('');
     try {
-      const token = await createStudentInvite(client, session.user.id, { name, email: normalizedEmail, phone });
+      requestId.current ??= createInviteRequestId();
+      const result = await createStudentInvite(client, session.user.id, { name, email: normalizedEmail, phone }, requestId.current);
+      setStudentId(result.studentId);
+      if (!result.token) {
+        if (result.replayed && inviteUrl) {
+          setMessage('Esta tentativa já foi concluída. O link exibido continua válido; compartilhe-o ou reemita um novo para revogá-lo.');
+          return;
+        }
+        setInviteUrl('');
+        setMessage(result.replayed
+          ? 'A ficha foi registrada. O link original não pode ser recuperado; gere um novo link para revogar o anterior.'
+          : 'Já existe uma ficha pendente para esse e-mail. Gere um novo link para revogar qualquer convite anterior.');
+        return;
+      }
       const url = Platform.OS === 'web' && typeof window !== 'undefined'
-        ? `${window.location.origin}/accept-invite?token=${encodeURIComponent(token)}`
-        : Linking.createURL('accept-invite', { queryParams: { token } });
+        ? `${window.location.origin}/accept-invite?token=${encodeURIComponent(result.token)}`
+        : Linking.createURL('accept-invite', { queryParams: { token: result.token } });
       setInviteUrl(url);
       setMessage('Convite criado. Compartilhe o link com o aluno. Ele vence em sete dias e só pode ser usado uma vez.');
     } catch {
       setMessage('Não foi possível criar o convite. Confira se o e-mail já está cadastrado e tente novamente.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function issueNewLink() {
+    const client = getSupabaseClient();
+    if (!client || !studentId) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const invitation = await reissueStudentInvite(client, studentId);
+      const url = Platform.OS === 'web' && typeof window !== 'undefined'
+        ? `${window.location.origin}/accept-invite?token=${encodeURIComponent(invitation.token)}`
+        : Linking.createURL('accept-invite', { queryParams: { token: invitation.token } });
+      setInviteUrl(url);
+      setMessage('Novo link criado. O convite anterior foi revogado; este vence em sete dias e só pode ser usado uma vez.');
+    } catch {
+      setMessage('Não foi possível reemitir o convite. A ficha do aluno foi preservada; tente novamente.');
     } finally {
       setBusy(false);
     }
@@ -72,13 +114,14 @@ function InviteForm() {
         <Text style={styles.title}>Convidar aluno</Text>
         <Text style={styles.body}>O convite fica vinculado a este e-mail. A pessoa define a senha ao aceitar.</Text>
         <Text style={styles.label}>Nome completo</Text>
-        <TextInput autoComplete="name" onChangeText={setName} placeholder="Nome do aluno" placeholderTextColor={colors.muted} style={styles.input} value={name} />
+          <TextInput autoComplete="name" onChangeText={(value) => updateInput(() => setName(value))} placeholder="Nome do aluno" placeholderTextColor={colors.muted} style={styles.input} value={name} />
         <Text style={styles.label}>E-mail</Text>
-        <TextInput autoCapitalize="none" autoComplete="email" keyboardType="email-address" onChangeText={setEmail} placeholder="aluno@exemplo.com" placeholderTextColor={colors.muted} style={styles.input} value={email} />
+          <TextInput autoCapitalize="none" autoComplete="email" keyboardType="email-address" onChangeText={(value) => updateInput(() => setEmail(value))} placeholder="aluno@exemplo.com" placeholderTextColor={colors.muted} style={styles.input} value={email} />
         <Text style={styles.label}>Telefone <Text style={styles.optional}>(opcional)</Text></Text>
-        <TextInput autoComplete="tel" keyboardType="phone-pad" onChangeText={setPhone} placeholder="(00) 00000-0000" placeholderTextColor={colors.muted} style={styles.input} value={phone} />
+        <TextInput autoComplete="tel" keyboardType="phone-pad" onChangeText={(value) => updateInput(() => setPhone(value))} placeholder="(00) 00000-0000" placeholderTextColor={colors.muted} style={styles.input} value={phone} />
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void createAndShare()} style={[styles.button, busy && styles.disabled]}><Text style={styles.buttonText}>{busy ? 'Criando…' : 'Criar convite'}</Text></Pressable>
         {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
+        {studentId ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void issueNewLink()} style={[styles.shareButton, busy && styles.disabled]}><Text style={styles.shareText}>{busy ? 'Aguarde…' : 'Reemitir link e revogar o anterior'}</Text></Pressable> : null}
         {inviteUrl ? <View style={styles.linkCard}><Text style={styles.linkLabel}>Link para compartilhar</Text><Text selectable style={styles.link}>{inviteUrl}</Text><Pressable accessibilityRole="button" onPress={() => void shareInvite()} style={styles.shareButton}><Text style={styles.shareText}>Compartilhar convite</Text></Pressable></View> : null}
       </View>
     </SafeAreaView>

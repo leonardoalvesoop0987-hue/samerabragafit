@@ -1,5 +1,5 @@
-import { PrivateAreaScreen } from '@/features/auth/private-area-screen';
+import { StudentTrainingScreen } from '@/features/training/training-screens';
 
 export default function StudentTraining() {
-  return <PrivateAreaScreen title="Treinos" />;
+  return <StudentTrainingScreen />;
 }

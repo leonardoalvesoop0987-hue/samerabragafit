@@ -16,6 +16,7 @@ export default function CoachLayout() {
       <Tabs.Screen name="index" options={{ title: 'Painel', tabBarLabel: 'Painel' }} />
       <Tabs.Screen name="students" options={{ title: 'Alunos', tabBarLabel: 'Alunos' }} />
       <Tabs.Screen name="library" options={{ title: 'Biblioteca', tabBarLabel: 'Biblioteca' }} />
+      <Tabs.Screen name="feedbacks" options={{ title: 'Feedbacks', tabBarLabel: 'Feedbacks' }} />
       <Tabs.Screen name="more" options={{ title: 'Mais', tabBarLabel: 'Mais' }} />
     </Tabs></ProtectedArea>
   );

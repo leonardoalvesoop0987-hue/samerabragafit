@@ -1,5 +1,5 @@
-import { PrivateAreaScreen } from '@/features/auth/private-area-screen';
+import { StudentProfileScreen } from '@/features/account/coach-overview-screens';
 
 export default function StudentProfile() {
-  return <PrivateAreaScreen title="Perfil" />;
+  return <StudentProfileScreen />;
 }

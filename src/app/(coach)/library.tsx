@@ -1,5 +1,5 @@
-import { PrivateAreaScreen } from '@/features/auth/private-area-screen';
+import { TrainingLibraryScreen } from '@/features/training/training-screens';
 
 export default function CoachLibrary() {
-  return <PrivateAreaScreen title="Biblioteca" />;
+  return <TrainingLibraryScreen />;
 }

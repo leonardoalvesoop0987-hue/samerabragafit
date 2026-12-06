@@ -1,5 +1,5 @@
-import { PrivateAreaScreen } from '@/features/auth/private-area-screen';
+import { CoachMoreScreen } from '@/features/account/coach-overview-screens';
 
 export default function CoachMore() {
-  return <PrivateAreaScreen title="Mais" />;
+  return <CoachMoreScreen />;
 }

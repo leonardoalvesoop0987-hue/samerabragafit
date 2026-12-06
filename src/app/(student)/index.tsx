@@ -1,5 +1,5 @@
-import { PrivateAreaScreen } from '@/features/auth/private-area-screen';
+import { StudentHomeScreen } from '@/features/account/coach-overview-screens';
 
 export default function StudentHome() {
-  return <PrivateAreaScreen title="Área do aluno" />;
+  return <StudentHomeScreen />;
 }

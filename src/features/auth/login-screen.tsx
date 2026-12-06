@@ -1,7 +1,6 @@
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,13 +12,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/components/brand-logo';
 import { colors, radius, spacing } from '@/constants/theme';
 import { resolveAccountArea } from '@/features/auth/account-area';
 import { getCoachMfaState } from '@/features/auth/coach-mfa';
+import { clearTrainingDataForAccount } from '@/features/training/training-session-sqlite';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const brandLogo = require('../../../assets/images/brand-logo.png');
 
 export function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -56,6 +54,7 @@ export function LoginScreen() {
       } else if (area === 'student') {
         router.replace('/(student)');
       } else {
+        await clearTrainingDataForAccount(data.user.id);
         await client.auth.signOut();
         setMessage('Esta conta ainda não está vinculada à consultoria. Fale com a Sâmera.');
       }
@@ -71,7 +70,7 @@ export function LoginScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
           <Link href="/" style={styles.backLink}>Voltar</Link>
-          <Image source={brandLogo} resizeMode="cover" style={styles.logo} alt="Sâmera Braga" accessibilityLabel="Sâmera Braga" />
+          <BrandLogo />
           <Text style={styles.title}>Acesse sua conta</Text>
           <Text style={styles.body}>Use o e-mail confirmado no seu convite.</Text>
 
@@ -119,7 +118,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   page: { width: '100%', maxWidth: 560, alignSelf: 'center', flexGrow: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl },
   backLink: { color: colors.purpleDark, fontSize: 15, minHeight: 44, textAlignVertical: 'center' },
-  logo: { width: '100%', height: 116, alignSelf: 'center', marginTop: spacing.md, marginBottom: spacing.lg },
   title: { color: colors.ink, fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5 },
   body: { color: colors.muted, fontSize: 15, lineHeight: 22, marginTop: spacing.xs },
   form: { gap: spacing.sm, marginTop: spacing.xl },

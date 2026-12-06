@@ -1,20 +1,15 @@
 import { Tabs } from 'expo-router';
 
-import { colors } from '@/constants/theme';
+import { AppTabIcon } from '@/components/app-tab-icon';
+import { demoTabScreenOptions } from '@/navigation/demo-tabs';
 
 export default function DemoStudentLayout() {
   return (
-    <Tabs screenOptions={{
-      headerShown: false,
-      tabBarActiveTintColor: colors.purpleDark,
-      tabBarInactiveTintColor: colors.muted,
-      tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line },
-      sceneStyle: { backgroundColor: colors.canvas },
-    }}>
-      <Tabs.Screen name="index" options={{ title: 'Hoje', tabBarLabel: 'Hoje' }} />
-      <Tabs.Screen name="training" options={{ title: 'Treinos', tabBarLabel: 'Treinos' }} />
-      <Tabs.Screen name="progress" options={{ title: 'Evolução', tabBarLabel: 'Evolução' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Perfil', tabBarLabel: 'Perfil' }} />
+    <Tabs screenOptions={demoTabScreenOptions}>
+      <Tabs.Screen name="index" options={{ title: 'Hoje', tabBarLabel: 'Hoje', tabBarIcon: ({ color, focused }) => <AppTabIcon name="home" color={color} focused={focused} /> }} />
+      <Tabs.Screen name="training" options={{ title: 'Treinos', tabBarLabel: 'Treinos', tabBarIcon: ({ color, focused }) => <AppTabIcon name="training" color={color} focused={focused} /> }} />
+      <Tabs.Screen name="progress" options={{ title: 'Evolução', tabBarLabel: 'Evolução', tabBarIcon: ({ color, focused }) => <AppTabIcon name="progress" color={color} focused={focused} /> }} />
+      <Tabs.Screen name="profile" options={{ title: 'Perfil', tabBarLabel: 'Perfil', tabBarIcon: ({ color, focused }) => <AppTabIcon name="profile" color={color} focused={focused} /> }} />
     </Tabs>
   );
 }

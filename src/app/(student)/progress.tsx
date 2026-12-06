@@ -1,5 +1,5 @@
-import { PrivateAreaScreen } from '@/features/auth/private-area-screen';
+import { StudentProgressScreen } from '@/features/account/student-progress-screen';
 
 export default function StudentProgress() {
-  return <PrivateAreaScreen title="Evolução" />;
+  return <StudentProgressScreen />;
 }

@@ -6,10 +6,12 @@ import { ActivityIndicator, SafeAreaView, StyleSheet, Text } from 'react-native'
 
 import { colors, spacing } from '@/constants/theme';
 import { resolveAccountArea } from '@/features/auth/account-area';
+import { useAuth } from '@/features/auth/auth-context';
 import { getCoachMfaState } from '@/features/auth/coach-mfa';
 import { getSupabaseClient } from '@/lib/supabase';
 
 export default function AuthCallback() {
+  const { refreshAccountArea } = useAuth();
   const [message, setMessage] = useState('Confirmando o acesso…');
 
   useEffect(() => {
@@ -74,7 +76,51 @@ export default function AuthCallback() {
           setMessage('O convite venceu, já foi usado ou pertence a outro e-mail. Peça um novo convite à Sâmera.');
           return;
         }
+        const { data: { user }, error: userError } = await client.auth.getUser();
+        if (userError || !user) {
+          setMessage('O convite foi aceito, mas não foi possível confirmar a conta. Volte ao acesso e tente novamente.');
+          return;
+        }
+        try {
+          const area = await refreshAccountArea(user.id);
+          if (area !== 'student') {
+            setMessage('O convite foi aceito, mas o vínculo da conta ainda não foi confirmado. Confira a rede e tente novamente.');
+            return;
+          }
+        } catch {
+          setMessage('O convite foi aceito, mas não foi possível atualizar o acesso. Confira a rede e tente novamente.');
+          return;
+        }
         router.replace('/(student)');
+        return;
+      }
+      if (next === '/accept-staff-invite') {
+        const invitationToken = parsed.searchParams.get('token');
+        if (!invitationToken) {
+          setMessage('O link do convite está incompleto. Peça outro à proprietária da consultoria.');
+          return;
+        }
+        const { error: inviteError } = await client.rpc('accept_staff_invite', { invitation_token: invitationToken });
+        if (inviteError) {
+          setMessage('O convite expirou, já foi usado ou pertence a outro e-mail. Peça outro à proprietária.');
+          return;
+        }
+        const { data: { user }, error: userError } = await client.auth.getUser();
+        if (userError || !user) {
+          setMessage('O convite foi aceito, mas não foi possível confirmar a conta. Volte ao acesso e tente novamente.');
+          return;
+        }
+        try {
+          const area = await refreshAccountArea(user.id);
+          if (area !== 'coach') {
+            setMessage('O convite foi aceito, mas o vínculo da equipe ainda não foi confirmado. Confira a rede.');
+            return;
+          }
+          const mfaState = await getCoachMfaState(client);
+          router.replace(mfaState === 'ready' ? '/(coach)' : mfaState === 'setup-required' ? '/mfa-enroll' : '/mfa-challenge');
+        } catch {
+          setMessage('O convite foi aceito, mas não foi possível atualizar o acesso. Confira a rede e tente novamente.');
+        }
         return;
       }
 
@@ -109,7 +155,7 @@ export default function AuthCallback() {
       active = false;
       subscription.remove();
     };
-  }, []);
+  }, [refreshAccountArea]);
 
   return (
     <SafeAreaView style={styles.page}>

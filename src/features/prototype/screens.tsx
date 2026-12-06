@@ -2,24 +2,26 @@ import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import {
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
   Text as NativeText,
   View,
+  useWindowDimensions,
   type StyleProp,
   type TextProps,
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '@/components/brand-logo';
 import { colors, radius, spacing } from '@/constants/theme';
 import { effortLabels } from '@/features/training/effort-scale';
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const brandLogo = require('../../../assets/images/brand-logo.png');
+import { demoExtraExercise, demoRoutine, formatDemoExercise, type DemoWorkout } from './demo-routine';
+import { ExerciseDemonstration } from '@/features/training/exercise-demonstration';
+import { ExerciseCatalogBrowser } from '@/features/training/exercise-catalog-browser';
+import type { CatalogExercise } from '@/features/training/exercise-gif-catalog';
 
 function Text({ style, ...props }: TextProps) {
   const weight = StyleSheet.flatten(style)?.fontWeight;
@@ -34,9 +36,9 @@ function Text({ style, ...props }: TextProps) {
   return <NativeText {...props} style={[{ fontFamily }, style]} />;
 }
 
-type ActionProps = { href: Href; label: string; secondary?: boolean };
+type ActionProps = { href: Href; label: string; secondary?: boolean; fullWidth?: boolean };
 
-function Action({ href, label, secondary = false }: ActionProps) {
+function Action({ href, label, secondary = false, fullWidth = false }: ActionProps) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -44,6 +46,7 @@ function Action({ href, label, secondary = false }: ActionProps) {
       style={({ pressed }) => [
         styles.action,
         secondary ? styles.actionSecondary : styles.actionPrimary,
+        fullWidth && styles.actionFullWidth,
         pressed && styles.pressed,
       ]}>
       <Text style={[styles.actionText, secondary && styles.actionSecondaryText]}>{label}</Text>
@@ -54,7 +57,7 @@ function Action({ href, label, secondary = false }: ActionProps) {
 function Screen({ children }: { children: ReactNode }) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {children}
       </ScrollView>
     </SafeAreaView>
@@ -62,15 +65,15 @@ function Screen({ children }: { children: ReactNode }) {
 }
 
 function DemoLabel() {
-  return <Text style={styles.demoLabel}>AMBIENTE DE DEMONSTRAÇÃO</Text>;
+  return <Text style={styles.demoLabel}>Exemplo com dados fictícios</Text>;
 }
 
 function Header({ name, subtitle }: { name: string; subtitle: string }) {
   return (
     <View style={styles.header}>
-      <View>
-        <Text style={styles.eyebrow}>{subtitle}</Text>
+      <View style={styles.headerCopy}>
         <Text style={styles.pageTitle}>{name}</Text>
+        <Text style={styles.eyebrow}>{subtitle}</Text>
       </View>
       <View style={styles.avatar} accessibilityLabel="Perfil de demonstração">
         <Text style={styles.avatarText}>SB</Text>
@@ -93,35 +96,41 @@ function Surface({ children, style }: { children: ReactNode; style?: StyleProp<V
 }
 
 export function WelcomeScreen() {
+  const { width } = useWindowDimensions();
+  const compact = width < 420;
+
   return (
     <Screen>
       <View style={styles.welcomeTop}>
-        <Image source={brandLogo} resizeMode="cover" style={styles.logo} alt="Sâmera Braga, profissional de educação física" accessibilityLabel="Sâmera Braga, profissional de educação física" />
+        <BrandLogo />
         <Text style={styles.welcomeTitle}>Seu treino, com acompanhamento de perto.</Text>
         <Text style={styles.body}>Entre na sua área para consultar ou acompanhar as rotinas da Sâmera.</Text>
       </View>
       <View style={styles.roleList}>
         <SectionTitle>Escolha seu acesso</SectionTitle>
-        <Surface style={styles.roleCard}>
-          <View style={styles.roleIcon}><Text style={styles.roleIconText}>A</Text></View>
-          <View style={styles.roleCopy}>
-            <Text style={styles.cardTitle}>Sou aluno</Text>
-            <Text style={styles.bodySmall}>Treinos, evolução e contato com a Sâmera.</Text>
+        <Surface style={[styles.roleCard, compact && styles.roleCardCompact]}>
+          <View style={styles.roleIdentity}>
+            <View style={styles.roleIcon}><Text style={styles.roleIconText}>A</Text></View>
+            <View style={styles.roleCopy}>
+              <Text style={styles.cardTitle}>Sou aluno</Text>
+              <Text style={styles.bodySmall}>Treinos, evolução e contato com a Sâmera.</Text>
+            </View>
           </View>
-          <Action href="/demo/student" label="Ver demonstração" />
+          <Action href="/demo/student/training" label="Ver um treino de exemplo" fullWidth={compact} />
         </Surface>
-        <Surface style={styles.roleCard}>
-          <View style={[styles.roleIcon, styles.coachIcon]}><Text style={styles.roleIconText}>S</Text></View>
-          <View style={styles.roleCopy}>
-            <Text style={styles.cardTitle}>Área da Sâmera</Text>
-            <Text style={styles.bodySmall}>Alunos, rotinas e acompanhamento.</Text>
+        <Surface style={[styles.roleCard, compact && styles.roleCardCompact]}>
+          <View style={styles.roleIdentity}>
+            <View style={[styles.roleIcon, styles.coachIcon]}><Text style={styles.roleIconText}>S</Text></View>
+            <View style={styles.roleCopy}>
+              <Text style={styles.cardTitle}>Área da Sâmera</Text>
+              <Text style={styles.bodySmall}>Alunos, rotinas e acompanhamento.</Text>
+            </View>
           </View>
-          <Action href="/demo/coach" label="Ver demonstração" secondary />
+          <Action href="/demo/coach" label="Ver a área da Sâmera" secondary fullWidth={compact} />
         </Surface>
-        <Action href="/login" label="Entrar com e-mail" secondary />
+        <Text style={styles.demoDisclosure}>As duas áreas de demonstração usam dados fictícios.</Text>
+        <Action href="/login" label="Entrar com e-mail" secondary fullWidth />
       </View>
-      <DemoLabel />
-      <Text style={styles.footerNote}>Versão de protótipo · dados fictícios</Text>
     </Screen>
   );
 }
@@ -154,7 +163,6 @@ export function StudentHomeScreen() {
       </Surface>
       <SectionTitle>Da Sâmera</SectionTitle>
       <Surface style={styles.messageSurface}>
-        <View style={styles.messageAccent} />
         <View style={styles.messageCopy}><Text style={styles.cardTitle}>Uma série de cada vez</Text><Text style={styles.bodySmall}>Mantenha o ritmo confortável. A técnica vem primeiro.</Text></View>
       </Surface>
     </Screen>
@@ -165,31 +173,51 @@ export function StudentTrainingScreen() {
   const [started, setStarted] = useState(false);
   const [completed, setCompleted] = useState<number[]>([]);
   const [effort, setEffort] = useState<number | null>(null);
+  const [previewId, setPreviewId] = useState('');
+  const workout = demoRoutine.workouts[1];
 
   return (
     <Screen>
       <DemoLabel />
-      <Header name={started ? 'Treino em andamento' : 'Treino B'} subtitle="Inferiores e estabilidade" />
+      <Header name={started ? 'Treino em andamento' : workout.label} subtitle={workout.focus} />
       <Surface style={styles.trainingSummary}>
-        <Text style={styles.eyebrow}>ROTINA ATIVA</Text>
-        <Text style={styles.cardTitle}>Força e movimento</Text>
-        <Text style={styles.bodySmall}>Válida até 30 de dezembro · 6 exercícios</Text>
+        {started ? <Text style={styles.sessionStatus}>Sessão ativa</Text> : null}
+        <Text style={styles.trainingMeta}>{workout.exercises.length} exercícios · {workout.minutes} min estimados</Text>
+        <Text style={styles.bodySmall}>{demoRoutine.title} · válida até {demoRoutine.validUntil}</Text>
+        {!started ? (
+          <Pressable accessibilityRole="button" style={[styles.action, styles.actionPrimary, styles.actionFullWidth]} onPress={() => { setCompleted([]); setEffort(null); setStarted(true); }}>
+            <Text style={styles.actionText}>Iniciar treino</Text>
+          </Pressable>
+        ) : null}
       </Surface>
-      <SectionTitle detail="45 min estimados">Exercícios</SectionTitle>
-      {['Agachamento goblet', 'Levantamento terra romeno', 'Avanço alternado', 'Elevação pélvica', 'Mesa flexora', 'Prancha lateral'].map((exercise, index) => {
+      <SectionTitle>Exercícios</SectionTitle>
+      <View style={styles.exerciseList}>
+      {workout.exercises.map((exercise, index) => {
         const done = completed.includes(index);
         return (
-          <Pressable key={exercise} accessibilityRole="checkbox" accessibilityState={{ checked: done }} onPress={() => setCompleted(done ? completed.filter((item) => item !== index) : [...completed, index])}>
-            <Surface style={styles.exerciseRow}>
+          <View key={exercise.id} style={index < workout.exercises.length - 1 && styles.exerciseDivider}>
+            <Pressable accessibilityRole="checkbox" accessibilityLabel={`${exercise.name}, ${done ? 'concluído' : 'pendente'}`} aria-checked={done} onPress={() => setCompleted(done ? completed.filter((item) => item !== index) : [...completed, index])} style={styles.exerciseRow}>
               <View style={[styles.exerciseNumber, done && styles.exerciseDone]}><Text style={[styles.exerciseNumberText, done && styles.exerciseDoneText]}>{done ? '✓' : `${index + 1}`}</Text></View>
-              <View style={styles.exerciseCopy}><Text style={styles.cardTitle}>{exercise}</Text><Text style={styles.bodySmall}>3 séries · 10–12 repetições</Text></View>
-              <Text style={styles.exerciseLoad}>12 kg</Text>
-            </Surface>
-          </Pressable>
+              <View style={styles.exerciseCopy}>
+                <Text style={styles.cardTitle}>{exercise.name}</Text>
+                <Text style={styles.bodySmall}>{formatDemoExercise(exercise)}</Text>
+                {done ? <Text style={styles.completedLabel}>Concluído</Text> : null}
+              </View>
+              {exercise.load ? <Text style={styles.exerciseLoad}>{exercise.load}</Text> : null}
+            </Pressable>
+            <View style={styles.exercisePreview}>
+              <ExerciseDemonstration
+                name={exercise.name}
+                expanded={previewId === exercise.id}
+                onToggle={() => setPreviewId(previewId === exercise.id ? '' : exercise.id)}
+              />
+            </View>
+          </View>
         );
       })}
-      {started && completed.length < 6 ? <Pressable accessibilityRole="button" style={styles.action} onPress={() => setCompleted([0, 1, 2, 3, 4, 5])}><Text style={styles.actionText}>Marcar todos como feitos</Text></Pressable> : null}
-      {started && completed.length === 6 ? (
+      </View>
+      {started && completed.length < workout.exercises.length ? <Pressable accessibilityRole="button" style={styles.action} onPress={() => setCompleted(workout.exercises.map((_, index) => index))}><Text style={styles.actionText}>Marcar todos como feitos</Text></Pressable> : null}
+      {started && completed.length === workout.exercises.length ? (
         <Surface style={styles.closeout}>
           <Text style={styles.cardTitle}>Como foi o esforço?</Text>
           <Text style={styles.bodySmall}>Escolha um nível para fechar seu treino.</Text>
@@ -199,7 +227,6 @@ export function StudentTrainingScreen() {
           <Pressable disabled={effort === null} accessibilityRole="button" style={[styles.action, effort === null && styles.actionDisabled]} onPress={() => setStarted(false)}><Text style={styles.actionText}>Concluir treino</Text></Pressable>
         </Surface>
       ) : null}
-      {!started ? <Pressable accessibilityRole="button" style={styles.action} onPress={() => { setCompleted([]); setEffort(null); setStarted(true); }}><Text style={styles.actionText}>Iniciar treino</Text></Pressable> : null}
       <Text style={styles.pendingSync}>Este protótipo não envia os dados para um servidor.</Text>
     </Screen>
   );
@@ -251,26 +278,38 @@ export function CoachHomeScreen() {
 export function CoachStudentsScreen() {
   const [query, setQuery] = useState('');
   const students = [
-    ['Marina Costa', 'Treino B · hoje'],
-    ['Paula Nunes', 'Último treino · ontem'],
-    ['Bruna Lima', 'Rotina termina em 5 dias'],
+    { name: 'Marina Costa', detail: 'Treino B · hoje' },
+    { name: 'Paula Nunes', detail: 'Último treino · ontem' },
+    { name: 'Bruna Lima', detail: 'Rotina termina em 5 dias', attention: true },
   ];
-  const filteredStudents = students.filter(([name]) => name.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')));
+  const filteredStudents = students.filter(({ name }) => name.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR')));
 
   return (
     <Screen>
       <DemoLabel />
       <Header name="Alunos" subtitle="Consultoria" />
-      <TextInput
-        accessibilityLabel="Buscar alunos pelo nome"
-        onChangeText={setQuery}
-        placeholder="Buscar pelo nome"
-        placeholderTextColor={colors.muted}
-        style={styles.searchInput}
-        value={query}
-      />
-      <SectionTitle detail={`${filteredStudents.length} exemplos`}>Acompanhamento</SectionTitle>
-      {filteredStudents.length ? filteredStudents.map(([name, detail], index) => <Surface key={name} style={styles.studentRow}><View style={[styles.avatar, styles.studentAvatar, index === 1 && styles.avatarAlt]}><Text style={styles.avatarText}>{name.split(' ').map((part) => part[0]).join('')}</Text></View><View style={styles.taskCopy}><Text style={styles.cardTitle}>{name}</Text><Text style={styles.bodySmall}>{detail}</Text></View></Surface>) : <Text style={styles.bodySmall}>Nenhum exemplo corresponde à busca.</Text>}
+      <View style={styles.searchRow}>
+        <TextInput
+          accessibilityLabel="Buscar alunos pelo nome"
+          onChangeText={setQuery}
+          placeholder="Buscar pelo nome"
+          placeholderTextColor={colors.muted}
+          style={styles.searchInput}
+          value={query}
+        />
+        {query ? <Pressable accessibilityRole="button" accessibilityLabel="Limpar busca" onPress={() => setQuery('')} style={styles.clearSearch}><Text style={styles.clearSearchText}>Limpar</Text></Pressable> : null}
+      </View>
+      <SectionTitle detail={`${filteredStudents.length} alunos`}>Acompanhamento</SectionTitle>
+      {filteredStudents.length ? (
+        <View style={styles.studentList}>
+          {filteredStudents.map((student, index) => (
+            <View key={student.name} style={[styles.studentRow, index < filteredStudents.length - 1 && styles.studentDivider]}>
+              <Text style={styles.studentName}>{student.name}</Text>
+              <Text style={[styles.studentStatus, student.attention && styles.studentStatusAttention]}>{student.detail}</Text>
+            </View>
+          ))}
+        </View>
+      ) : <Text style={styles.emptyStudents}>Nenhum exemplo corresponde à busca.</Text>}
       <Action href="/demo/routine" label="Nova rotina" />
     </Screen>
   );
@@ -280,12 +319,9 @@ export function CoachLibraryScreen() {
   return (
     <Screen>
       <DemoLabel />
-      <Header name="Biblioteca" subtitle="Conteúdo de treino" />
-      <View style={styles.libraryIntro}><Text style={styles.heroTitle}>Exercícios e rotinas</Text><Text style={styles.body}>Organize o conteúdo usado nas prescrições.</Text></View>
-      <Surface style={styles.libraryFeature}><View style={styles.librarySymbol}><Text style={styles.librarySymbolText}>↗</Text></View><View style={styles.taskCopy}><Text style={styles.cardTitle}>Exercícios</Text><Text style={styles.bodySmall}>Busca, vídeos e favoritos</Text></View></Surface>
-      <Surface style={styles.libraryFeature}><View style={[styles.librarySymbol, styles.librarySymbolSoft]}><Text style={styles.librarySymbolText}>▤</Text></View><View style={styles.taskCopy}><Text style={styles.cardTitle}>Modelos de rotina</Text><Text style={styles.bodySmall}>Reaproveite uma base editável</Text></View></Surface>
+      <Header name="Biblioteca de exercícios" subtitle="Área da Sâmera" />
       <Action href="/demo/routine" label="Montar uma rotina" />
-      <Text style={styles.pendingSync}>Catálogo e vídeos reais serão adicionados após validação de origem e direitos.</Text>
+      <Surface><ExerciseCatalogBrowser /></Surface>
     </Screen>
   );
 }
@@ -304,19 +340,65 @@ export function CoachMoreScreen() {
 export function CoachRoutineScreen() {
   const [published, setPublished] = useState(false);
   const [days, setDays] = useState(3);
-  const [exercises, setExercises] = useState(['Supino com halteres', 'Remada baixa', 'Desenvolvimento sentado']);
-  const canAddExercise = exercises.length < 4;
+  const [selectedWorkoutId, setSelectedWorkoutId] = useState<DemoWorkout['id']>('A');
+  const [previewId, setPreviewId] = useState('');
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [workouts, setWorkouts] = useState<DemoWorkout[]>(() => demoRoutine.workouts.map((workout) => ({ ...workout, exercises: workout.exercises.map((exercise) => ({ ...exercise })) })));
+  const visibleWorkouts = workouts.slice(0, days);
+  const selectedWorkout = visibleWorkouts.find((workout) => workout.id === selectedWorkoutId) ?? visibleWorkouts[0] ?? demoRoutine.workouts[0];
+  const canAddExercise = selectedWorkout.exercises.length < 8;
+
+  function selectDays(count: number) {
+    setDays(count);
+    setSelectedWorkoutId((current) => workouts.slice(0, count).some((workout) => workout.id === current) ? current : workouts[0]?.id ?? 'A');
+  }
+
+  function addDemoExercise(exercise: typeof demoExtraExercise) {
+    setWorkouts((current) => current.map((workout) => workout.id === selectedWorkout.id
+      ? { ...workout, exercises: [...workout.exercises, { ...exercise, id: `${workout.id}-${workout.exercises.length}` }] }
+      : workout));
+  }
+
+  function addFromCatalog(exercise: CatalogExercise) {
+    addDemoExercise({ id: exercise.name, name: exercise.name, sets: 3, target: '10–12 repetições', restSeconds: 60 });
+    setCatalogOpen(false);
+  }
+
   return (
     <Screen>
       <DemoLabel />
       <Header name={published ? 'Rotina publicada' : 'Nova rotina'} subtitle="Editor de demonstração" />
-      <Surface style={styles.trainingSummary}><Text style={styles.eyebrow}>PARA MARINA COSTA</Text><Text style={styles.cardTitle}>Força e movimento</Text><Text style={styles.bodySmall}>Objetivo: força · Nível: intermediário</Text></Surface>
+      <Surface style={styles.trainingSummary}><Text style={styles.cardTitle}>Força e movimento</Text><Text style={styles.bodySmall}>Rotina de Marina Costa · Objetivo: força · Nível intermediário</Text></Surface>
       <SectionTitle>Organização da semana</SectionTitle>
-      <View style={styles.dayPicker}>{[2, 3, 4].map((count) => <Pressable key={count} accessibilityRole="radio" accessibilityState={{ selected: days === count }} onPress={() => setDays(count)} style={[styles.dayChoice, days === count && styles.dayChoiceSelected]}><Text style={[styles.dayChoiceText, days === count && styles.dayChoiceTextSelected]}>{count} dias</Text></Pressable>)}</View>
-      <SectionTitle detail="Treino A · superiores">Treinos</SectionTitle>
-      {exercises.map((exercise, index) => <Surface key={exercise} style={styles.exerciseRow}><View style={styles.exerciseNumber}><Text style={styles.exerciseNumberText}>{index + 1}</Text></View><View style={styles.exerciseCopy}><Text style={styles.cardTitle}>{exercise}</Text><Text style={styles.bodySmall}>3 séries · 10–12 repetições · 60 s</Text></View></Surface>)}
-      <Pressable accessibilityRole="button" disabled={!canAddExercise} onPress={() => setExercises((current) => [...current, 'Agachamento goblet'])} style={[styles.addExercise, !canAddExercise && styles.addExerciseDisabled]}><Text style={styles.addExerciseText}>{canAddExercise ? '＋ Adicionar exercício de exemplo' : 'Exemplo adicionado'}</Text></Pressable>
-      <Surface style={styles.publishNote}><Text style={styles.cardTitle}>{published ? 'Versão de demonstração liberada' : 'Prévia para o aluno'}</Text><Text style={styles.bodySmall}>{published ? 'A publicação real exige servidor, autenticação e histórico de versões.' : `${days} dias por semana · ${exercises.length} exercícios neste treino`}</Text></Surface>
+      <View style={styles.dayPicker}>{[2, 3, 4].map((count) => <Pressable key={count} accessibilityRole="radio" accessibilityState={{ selected: days === count }} onPress={() => selectDays(count)} style={[styles.dayChoice, days === count && styles.dayChoiceSelected]}><Text style={[styles.dayChoiceText, days === count && styles.dayChoiceTextSelected]}>{count} dias</Text></Pressable>)}</View>
+      <SectionTitle detail={`${selectedWorkout.label} · ${selectedWorkout.focus.toLocaleLowerCase('pt-BR')}`}>Treinos</SectionTitle>
+      <View style={styles.workoutPicker}>{visibleWorkouts.map((workout) => <Pressable key={workout.id} accessibilityRole="radio" accessibilityLabel={`Selecionar ${workout.label}`} accessibilityState={{ selected: selectedWorkout.id === workout.id }} onPress={() => setSelectedWorkoutId(workout.id)} style={[styles.workoutChoice, selectedWorkout.id === workout.id && styles.workoutChoiceSelected]}><Text style={[styles.workoutChoiceText, selectedWorkout.id === workout.id && styles.workoutChoiceTextSelected]}>{workout.label}</Text></Pressable>)}</View>
+      <View style={styles.routineExerciseList}>
+        {selectedWorkout.exercises.map((exercise, index) => (
+          <View key={exercise.id} style={index < selectedWorkout.exercises.length - 1 && styles.routineExerciseDivider}>
+            <View style={styles.routineExerciseRow}>
+              <View style={styles.exerciseNumber}><Text style={styles.exerciseNumberText}>{index + 1}</Text></View>
+              <View style={styles.exerciseCopy}>
+                <Text style={styles.cardTitle}>{exercise.name}</Text>
+                <Text style={styles.bodySmall}>{formatDemoExercise(exercise)}{exercise.load ? ` · ${exercise.load}` : ''}</Text>
+              </View>
+            </View>
+            <ExerciseDemonstration
+              name={exercise.name}
+              expanded={previewId === exercise.id}
+              onToggle={() => setPreviewId(previewId === exercise.id ? '' : exercise.id)}
+            />
+          </View>
+        ))}
+      </View>
+      <Pressable accessibilityRole="button" disabled={!canAddExercise} onPress={() => addDemoExercise(demoExtraExercise)} style={[styles.addExercise, !canAddExercise && styles.addExerciseDisabled]}><Text style={styles.addExerciseText}>{canAddExercise ? 'Adicionar exercício de exemplo' : 'Limite de exemplos atingido'}</Text></Pressable>
+      {canAddExercise && (
+        <Pressable accessibilityRole="button" aria-expanded={catalogOpen} onPress={() => setCatalogOpen(!catalogOpen)} style={styles.addExercise}>
+          <Text style={styles.addExerciseText}>{catalogOpen ? 'Fechar catálogo' : 'Adicionar do catálogo'}</Text>
+        </Pressable>
+      )}
+      {catalogOpen && canAddExercise ? <Surface><ExerciseCatalogBrowser onSelect={addFromCatalog} /></Surface> : null}
+      <Surface style={styles.publishNote}><Text style={styles.cardTitle}>{published ? 'Versão de demonstração liberada' : 'Prévia para o aluno'}</Text><Text style={styles.bodySmall}>{published ? 'A publicação real exige servidor, autenticação e histórico de versões.' : `${days} dias por semana · ${selectedWorkout.exercises.length} exercícios em ${selectedWorkout.label}`}</Text></Surface>
       <Pressable disabled={published} accessibilityRole="button" style={[styles.action, published && styles.actionDisabled]} onPress={() => setPublished(true)}><Text style={styles.actionText}>{published ? 'Rotina publicada' : 'Publicar demonstração'}</Text></Pressable>
     </Screen>
   );
@@ -325,36 +407,39 @@ export function CoachRoutineScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.canvas },
   page: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 42, gap: spacing.md },
-  welcomeTop: { paddingTop: spacing.xxl, gap: spacing.md },
-  logo: { width: '100%', height: 148, alignSelf: 'center', marginBottom: spacing.md },
+  welcomeTop: { paddingTop: spacing.xl, gap: spacing.md },
   welcomeTitle: { color: colors.ink, fontSize: 32, lineHeight: 38, fontWeight: '700', letterSpacing: -0.8, maxWidth: 390 },
   body: { color: colors.muted, fontSize: 16, lineHeight: 24, maxWidth: 480 },
   bodySmall: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  roleList: { gap: spacing.md, marginTop: spacing.xl },
+  roleList: { gap: spacing.md, marginTop: spacing.md },
   roleCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
+  roleCardCompact: { flexDirection: 'column', alignItems: 'stretch', gap: spacing.md },
+  roleIdentity: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flex: 1, minWidth: 0 },
   roleIcon: { width: 42, height: 42, borderRadius: radius.sm, backgroundColor: colors.purple, alignItems: 'center', justifyContent: 'center' },
   coachIcon: { backgroundColor: colors.ink },
   roleIconText: { color: colors.surface, fontWeight: '700', fontSize: 18 },
-  roleCopy: { flex: 1, gap: 3 },
+  roleCopy: { flex: 1, gap: 3, minWidth: 0 },
+  demoDisclosure: { color: colors.muted, fontSize: 13, lineHeight: 18 },
   sectionHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: spacing.lg },
   sectionTitle: { color: colors.ink, fontSize: 18, fontWeight: '700', letterSpacing: -0.25 },
   detail: { color: colors.muted, fontSize: 13 },
   surface: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, padding: spacing.md },
   action: { minHeight: 50, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg, paddingVertical: 12, backgroundColor: colors.purple, borderRadius: radius.sm, marginTop: spacing.sm },
   actionPrimary: { minHeight: 42, paddingHorizontal: 16, marginTop: 0 },
-  actionSecondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  actionSecondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, marginTop: 0 },
+  actionFullWidth: { width: '100%' },
   actionDisabled: { backgroundColor: '#A875DD' },
   actionText: { color: colors.surface, fontSize: 15, fontWeight: '700' },
   actionSecondaryText: { color: colors.ink },
   pressed: { opacity: 0.78 },
-  demoLabel: { color: colors.purpleDark, fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
-  footerNote: { color: colors.muted, textAlign: 'center', fontSize: 12, marginTop: spacing.md },
+  demoLabel: { color: colors.purpleDark, fontSize: 12, fontWeight: '600' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.sm, marginBottom: spacing.sm },
-  eyebrow: { color: colors.muted, fontSize: 12, marginBottom: 5 },
+  headerCopy: { flex: 1, gap: 3 },
+  eyebrow: { color: colors.muted, fontSize: 12 },
   pageTitle: { color: colors.ink, fontSize: 27, fontWeight: '700', letterSpacing: -0.6 },
   avatar: { width: 42, height: 42, borderRadius: radius.pill, backgroundColor: colors.brandGray, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: colors.ink, fontWeight: '700', fontSize: 13 },
-  weekRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.md, borderLeftWidth: 3, borderLeftColor: colors.purple },
+  weekRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.surface, padding: spacing.md, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md },
   metricValue: { color: colors.ink, fontSize: 25, lineHeight: 30, fontWeight: '700', fontVariant: ['tabular-nums'] },
   weekDots: { flexDirection: 'row', gap: 7 },
   weekDot: { width: 11, height: 11, borderRadius: 6, backgroundColor: colors.brandGray },
@@ -370,18 +455,23 @@ const styles = StyleSheet.create({
   weekdayName: { color: colors.muted, fontSize: 11, fontWeight: '600' },
   weekdayMark: { width: 30, height: 30, borderRadius: 15, color: colors.surface, backgroundColor: colors.purple, textAlign: 'center', textAlignVertical: 'center', fontWeight: '700', overflow: 'hidden' },
   weekdayEmpty: { width: 30, height: 30, lineHeight: 30, textAlign: 'center', color: colors.muted, backgroundColor: colors.canvas, borderRadius: 15 },
-  messageSurface: { flexDirection: 'row', padding: 0, overflow: 'hidden' },
-  messageAccent: { width: 4, backgroundColor: colors.purple },
-  messageCopy: { flex: 1, padding: spacing.md, gap: 4 },
-  trainingSummary: { gap: 6, borderLeftWidth: 3, borderLeftColor: colors.purple },
-  exerciseRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 13 },
+  messageSurface: { gap: 4 },
+  messageCopy: { flex: 1, gap: 4 },
+  trainingSummary: { gap: 7, backgroundColor: '#F1EAF8', borderColor: '#D9C8E9' },
+  trainingMeta: { color: colors.ink, fontSize: 15, lineHeight: 21, fontWeight: '700' },
+  sessionStatus: { color: colors.success, fontSize: 13, fontWeight: '700' },
+  exerciseList: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, overflow: 'hidden' },
+  exerciseRow: { minHeight: 74, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: 14 },
+  exercisePreview: { paddingHorizontal: spacing.md, paddingBottom: spacing.xs },
+  exerciseDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
   exerciseNumber: { width: 30, height: 30, borderRadius: radius.pill, backgroundColor: colors.brandGray, alignItems: 'center', justifyContent: 'center' },
   exerciseNumberText: { color: colors.ink, fontWeight: '700', fontSize: 13 },
   exerciseDone: { backgroundColor: colors.success },
   exerciseDoneText: { color: colors.surface },
-  exerciseCopy: { flex: 1, gap: 3 },
+  exerciseCopy: { flex: 1, gap: 3, minWidth: 0 },
   cardTitle: { color: colors.ink, fontSize: 15, lineHeight: 21, fontWeight: '600' },
-  exerciseLoad: { color: colors.muted, fontSize: 13, fontWeight: '600' },
+  exerciseLoad: { color: colors.muted, fontSize: 13, lineHeight: 18, fontWeight: '600', marginLeft: 4 },
+  completedLabel: { color: colors.success, fontSize: 12, lineHeight: 16, fontWeight: '700' },
   closeout: { gap: spacing.sm, marginTop: spacing.md },
   effortList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: spacing.sm },
   effortOption: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line },
@@ -402,21 +492,23 @@ const styles = StyleSheet.create({
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
   menuChevron: { color: colors.muted, fontSize: 24 },
   coachMetrics: { flexDirection: 'row', gap: spacing.md },
-  metricCard: { flex: 1, gap: 3, borderTopWidth: 3, borderTopColor: colors.purple },
+  metricCard: { flex: 1, gap: 3 },
   coachHero: { backgroundColor: colors.purpleDark, padding: spacing.lg, borderRadius: radius.lg, gap: 10, marginVertical: spacing.sm },
   taskRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   taskDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.purple },
   taskDotMuted: { backgroundColor: colors.warning },
   taskCopy: { flex: 1, gap: 3 },
-  searchInput: { minHeight: 48, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.surface, color: colors.ink, fontSize: 14 },
-  studentRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  studentAvatar: { width: 40, height: 40 },
-  avatarAlt: { backgroundColor: '#E8DDF4' },
-  libraryIntro: { backgroundColor: colors.ink, padding: spacing.lg, borderRadius: radius.lg, gap: 7 },
-  libraryFeature: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
-  librarySymbol: { width: 40, height: 40, borderRadius: radius.sm, backgroundColor: '#F0E5FF', alignItems: 'center', justifyContent: 'center' },
-  librarySymbolSoft: { backgroundColor: colors.brandGray },
-  librarySymbolText: { color: colors.purpleDark, fontSize: 20, fontWeight: '700' },
+  searchRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.md, paddingRight: 4, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.surface },
+  searchInput: { flex: 1, minWidth: 0, minHeight: 48, paddingVertical: 8, color: colors.ink, fontSize: 16 },
+  clearSearch: { minWidth: 54, minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
+  clearSearchText: { color: colors.purpleDark, fontSize: 13, fontWeight: '600' },
+  studentList: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, paddingHorizontal: spacing.md, overflow: 'hidden' },
+  studentRow: { minHeight: 70, justifyContent: 'center', gap: 4, paddingVertical: 13 },
+  studentDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
+  studentName: { color: colors.ink, fontSize: 16, lineHeight: 21, fontWeight: '700' },
+  studentStatus: { color: colors.muted, fontSize: 14, lineHeight: 20 },
+  studentStatusAttention: { alignSelf: 'flex-start', marginTop: 2, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: '#FFF0DA', color: colors.warning, fontWeight: '600' },
+  emptyStudents: { color: colors.muted, fontSize: 14, lineHeight: 20, paddingVertical: spacing.xs },
   taskCopyText: { flex: 1, color: colors.ink, fontWeight: '600', fontSize: 15 },
   menuIndex: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.brandGray, alignItems: 'center', justifyContent: 'center' },
   menuIndexAccent: { backgroundColor: '#F0E5FF' },
@@ -426,8 +518,16 @@ const styles = StyleSheet.create({
   dayChoiceSelected: { borderColor: colors.purple, backgroundColor: '#F5ECFF' },
   dayChoiceText: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   dayChoiceTextSelected: { color: colors.purpleDark },
+  workoutPicker: { flexDirection: 'row', gap: 6 },
+  workoutChoice: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, backgroundColor: colors.surface },
+  workoutChoiceSelected: { borderColor: colors.purpleDark, backgroundColor: '#F5ECFF' },
+  workoutChoiceText: { color: colors.ink, fontSize: 12, lineHeight: 16, fontWeight: '600', textAlign: 'center' },
+  workoutChoiceTextSelected: { color: colors.purpleDark },
+  routineExerciseList: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, paddingHorizontal: spacing.md, overflow: 'hidden' },
+  routineExerciseRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 13 },
+  routineExerciseDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
   addExercise: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: radius.sm, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.purple, backgroundColor: colors.surface },
   addExerciseDisabled: { borderColor: colors.line },
-  addExerciseText: { color: colors.purpleDark, fontWeight: '700', fontSize: 14 },
+  addExerciseText: { color: colors.purpleDark, fontWeight: '700', fontSize: 14, textAlign: 'center', paddingHorizontal: spacing.sm },
   publishNote: { gap: 5, backgroundColor: '#F0EDF3' },
 });

@@ -1,0 +1,220 @@
+import { useCallback, useEffect, useState } from 'react';
+import { router } from 'expo-router';
+import { Text } from 'react-native';
+
+import { getCoachWorkspaceId } from '@/features/coach/student-service';
+import { useAuth } from '@/features/auth/auth-context';
+import { getSupabaseClient } from '@/lib/supabase';
+
+import {
+  loadCoachWorkspaceProfile,
+  loadMyProfile,
+  loadUserPreferences,
+  saveCoachWorkspaceProfile,
+  saveMyProfile,
+  saveUserPreferences,
+  type UserPreferences,
+  type WorkspaceProfile,
+} from './account-service';
+import { AccountButton, AccountField, AccountLoader, AccountMessage, AccountPage, AccountPanel, AccountToggle, accountStyles } from './account-ui';
+
+function message(error: unknown) {
+  return error instanceof Error ? error.message : 'Não foi possível salvar as alterações.';
+}
+
+export function CoachSettingsScreen() {
+  const { session } = useAuth();
+  const [workspaceId, setWorkspaceId] = useState('');
+  const [settings, setSettings] = useState<WorkspaceProfile | null>(null);
+  const [canManageSettings, setCanManageSettings] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const reload = useCallback(async () => {
+    const client = getSupabaseClient();
+    if (!client || !session?.user.id) throw new Error('Conecte sua conta para editar a consultoria.');
+    const [workspaceId, profile] = await Promise.all([
+      getCoachWorkspaceId(client, session.user.id),
+      loadCoachWorkspaceProfile(client, session.user.id),
+    ]);
+    const { data: workspace, error: workspaceError } = await client.from('workspaces').select('owner_id').eq('id', workspaceId).single();
+    if (workspaceError) throw workspaceError;
+    setWorkspaceId(workspaceId);
+    setSettings(profile);
+    setCanManageSettings(workspace.owner_id === session.user.id);
+  }, [session?.user.id]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    void reload().catch((loadError: unknown) => { if (active) setError(message(loadError)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  function patch(patch: Partial<WorkspaceProfile>) {
+    setSettings((current) => current ? { ...current, ...patch } : current);
+  }
+
+  async function save() {
+    const client = getSupabaseClient();
+    if (!client || !settings || !workspaceId || !canManageSettings) return;
+    if (settings.public_contact_enabled && !settings.support_whatsapp && !settings.support_email) {
+      setError('Adicione um WhatsApp ou e-mail antes de exibir o contato na tela pública.');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      await saveCoachWorkspaceProfile(client, workspaceId, settings);
+      await reload();
+      setNotice('Configurações salvas. O contato público já usa estes dados.');
+    } catch (saveError) { setError(message(saveError)); }
+    finally { setSaving(false); }
+  }
+
+  return (
+    <AccountPage title="Configurações da consultoria" subtitle="Atualize os dados exibidos para alunos e equipe.">
+      {loading ? <AccountLoader label="Carregando configurações…" /> : null}
+      <AccountMessage kind="error">{error}</AccountMessage>
+      <AccountMessage kind="success">{notice}</AccountMessage>
+      {!loading && settings ? <>
+        <AccountPanel title="Dados da consultoria">
+          {canManageSettings ? <>
+          <AccountField label="Nome" value={settings.name} onChangeText={(name) => patch({ name })} maxLength={120} />
+          <AccountField label="Apresentação" value={settings.presentation} onChangeText={(presentation) => patch({ presentation })} multiline maxLength={2000} placeholder="Uma descrição curta para seus alunos" />
+          <AccountField label="WhatsApp de suporte" value={settings.support_whatsapp ?? ''} onChangeText={(support_whatsapp) => patch({ support_whatsapp })} keyboardType="phone-pad" placeholder="+5511999999999" />
+          <AccountField label="E-mail de suporte" value={settings.support_email ?? ''} onChangeText={(support_email) => patch({ support_email })} keyboardType="email-address" autoCapitalize="none" placeholder="contato@consultoria.com.br" />
+          <AccountField label="Fuso horário" value={settings.timezone} onChangeText={(timezone) => patch({ timezone })} autoCapitalize="none" placeholder="America/Sao_Paulo" />
+          <AccountToggle
+            label="Exibir contato na ajuda pública"
+            detail="Só os canais de atendimento e a apresentação ficam visíveis antes do login."
+            value={settings.public_contact_enabled}
+            onChange={(public_contact_enabled) => patch({ public_contact_enabled })}
+          />
+          <AccountButton label={saving ? 'Salvando…' : 'Salvar configurações'} onPress={() => void save()} disabled={saving || !settings.name.trim()} />
+          </> : <>
+            <Text style={accountStyles.strong}>{settings.name}</Text>
+            {settings.presentation ? <Text style={accountStyles.body}>{settings.presentation}</Text> : null}
+            {settings.support_whatsapp ? <Text style={accountStyles.body}>WhatsApp: {settings.support_whatsapp}</Text> : null}
+            {settings.support_email ? <Text style={accountStyles.body}>E-mail: {settings.support_email}</Text> : null}
+            <Text style={accountStyles.body}>Fuso: {settings.timezone}</Text>
+            <AccountMessage kind="muted">Apenas a proprietária pode alterar os dados da consultoria.</AccountMessage>
+          </>}
+          <AccountMessage kind="muted">A logo da consultoria não tem um fluxo de envio privado pronto. O contato e a apresentação ficam disponíveis para alunos vinculados.</AccountMessage>
+        </AccountPanel>
+        <AccountPanel title="Suporte e privacidade">
+          <Text style={accountStyles.muted}>Pedidos de exclusão e faturas ficam registrados no espaço da consultoria. Revise os acessos da equipe antes de compartilhar novos arquivos.</Text>
+          <AccountButton label="Abrir pedidos de privacidade" secondary onPress={() => router.push('/privacy')} />
+        </AccountPanel>
+      </> : null}
+    </AccountPage>
+  );
+}
+
+export function StudentSettingsScreen() {
+  const { session, signOut } = useAuth();
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [preferences, setPreferences] = useState<UserPreferences>({ training_updates: true, billing_updates: true, product_updates: false, assessment_updates: true });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const reload = useCallback(async () => {
+    const client = getSupabaseClient();
+    if (!client || !session?.user.id) throw new Error('Conecte sua conta para editar seus dados.');
+    const [profile, nextPreferences] = await Promise.all([
+      loadMyProfile(client, session.user.id),
+      loadUserPreferences(client, session.user.id),
+    ]);
+    setName(profile.full_name ?? '');
+    setPhone(profile.phone ?? '');
+    setEmail(session.user.email ?? '');
+    setPreferences(nextPreferences);
+  }, [session?.user.email, session?.user.id]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    void reload().catch((loadError: unknown) => { if (active) setError(message(loadError)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reload]);
+
+  function changePreference(key: keyof UserPreferences, value: boolean) {
+    setPreferences((current) => ({ ...current, [key]: value }));
+  }
+
+  async function save() {
+    const client = getSupabaseClient();
+    if (!client || !session?.user.id) return;
+    if (!name.trim()) { setError('Informe seu nome.'); return; }
+    if (newPassword && newPassword.length < 10) { setError('A senha precisa ter pelo menos 10 caracteres.'); return; }
+    setSaving(true);
+    setError('');
+    setNotice('');
+    let emailNeedsConfirmation = false;
+    try {
+      await saveMyProfile(client, session.user.id, { full_name: name, phone });
+      await saveUserPreferences(client, session.user.id, preferences);
+      if (email.trim().toLowerCase() !== (session.user.email ?? '').toLowerCase()) {
+        const { error: emailError } = await client.auth.updateUser({ email: email.trim().toLowerCase() });
+        if (emailError) throw emailError;
+        emailNeedsConfirmation = true;
+      }
+      if (newPassword) {
+        const { error: passwordError } = await client.auth.updateUser({ password: newPassword });
+        if (passwordError) throw passwordError;
+        setNewPassword('');
+      }
+      setNotice(emailNeedsConfirmation
+        ? 'Dados salvos. Confira a caixa de entrada do novo e-mail para confirmar a alteração.'
+        : 'Seus dados e avisos foram salvos.');
+    } catch (saveError) { setError(message(saveError)); }
+    finally { setSaving(false); }
+  }
+
+  async function exit() {
+    setSaving(true);
+    setError('');
+    try { await signOut(); router.replace('/'); }
+    catch (signOutError) { setError(message(signOutError)); }
+    finally { setSaving(false); }
+  }
+
+  return (
+    <AccountPage title="Dados pessoais e configurações" subtitle="As alterações de e-mail e senha seguem as confirmações do Supabase Auth.">
+      {loading ? <AccountLoader label="Carregando seus dados…" /> : null}
+      <AccountMessage kind="error">{error}</AccountMessage>
+      <AccountMessage kind="success">{notice}</AccountMessage>
+      {!loading ? <>
+        <AccountPanel title="Perfil">
+          <AccountField label="Nome" value={name} onChangeText={setName} maxLength={160} />
+          <AccountField label="Telefone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={32} />
+          <Text style={accountStyles.muted}>A foto de perfil não pode ser alterada até o armazenamento privado da conta estar configurado.</Text>
+        </AccountPanel>
+        <AccountPanel title="Acesso à conta">
+          <AccountField label="E-mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+          <AccountField label="Nova senha" value={newPassword} onChangeText={setNewPassword} secureTextEntry autoCapitalize="none" placeholder="Deixe em branco para manter a senha atual" />
+        </AccountPanel>
+        <AccountPanel title="Avisos">
+          <AccountToggle label="Treinos e feedbacks" value={preferences.training_updates} onChange={(value) => changePreference('training_updates', value)} />
+          <AccountToggle label="Faturas e pagamentos registrados" value={preferences.billing_updates} onChange={(value) => changePreference('billing_updates', value)} />
+          <AccountToggle label="Novidades da consultoria" value={preferences.product_updates} onChange={(value) => changePreference('product_updates', value)} />
+          <AccountToggle label="Avaliações e resultados" value={preferences.assessment_updates} onChange={(value) => changePreference('assessment_updates', value)} />
+          <Text style={accountStyles.muted}>Estas preferências controlam os avisos do app. Notificações push dependem da configuração de entrega do dispositivo.</Text>
+        </AccountPanel>
+        <AccountButton label={saving ? 'Salvando…' : 'Salvar alterações'} onPress={() => void save()} disabled={saving} />
+        <AccountButton label="Ajuda e suporte" secondary onPress={() => router.push('/help')} />
+        <AccountButton label="Sair da conta" secondary onPress={() => void exit()} disabled={saving} />
+      </> : null}
+    </AccountPage>
+  );
+}
