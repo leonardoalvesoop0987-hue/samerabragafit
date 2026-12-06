@@ -1,12 +1,12 @@
 # Progresso do Sâmera Braga Treinos
 
-Atualizado em 06/12/2026. Revisão-base `44c0a42`, branch `main`; alterações desta execução ainda estão locais e não foram commitadas.
+Atualizado em 06/12/2026. Revisão-base `44c0a42`, branch `main`; a publicação inicial `f743b7e` já foi enviada e conferida em `origin/main`. Ajustes da configuração de lint aguardam envio.
 
 ## Estado
 
 | Etapa | Estado | Evidência e pendências |
 | --- | --- | --- |
-| E00 · Diagnóstico e ambientes | validado | Branch `main`, revisão-base `44c0a42`. GitHub público vazio `leonardoalvesoop0987-hue/samerabragafit`; `origin` configurado e sem refs remotas após `fetch`. Supabase ativo `uddzljltlszvhkhnxxpz` confirmado; 11 migrations aplicadas e conciliadas com os arquivos locais. Auth ainda não tem titular, workspace ou usuários; não há conta EAS/Apple/Google, SDK Android ou aparelho disponível. |
+| E00 · Diagnóstico e ambientes | validado | Branch `main`, revisão-base `44c0a42`. Repositório GitHub público `leonardoalvesoop0987-hue/samerabragafit`; commit inicial `f743b7e` confirmado em `origin/main`. Supabase ativo `uddzljltlszvhkhnxxpz` confirmado; 11 migrations aplicadas e conciliadas com os arquivos locais. Auth ainda não tem titular, workspace ou usuários; não há conta EAS/Apple/Google, SDK Android ou aparelho disponível. |
 | E01 · Base, marca e interface | parcial | Rotas privadas, telas de consultoria/aluno e áreas demonstrativas. Lint, TypeScript, Jest, configuração Expo e export web passaram. Entrada, login, ajuda pública, abas da consultoria de demonstração e redirecionamento anônimo de Finanças foram conferidos no navegador. APK/AAB/iOS e testes em aparelho aguardam ferramentas e contas. |
 | E02 · Acesso e alunos | parcial | Login por sessão/perfil, MFA TOTP, convites, aceite atômico, lista privada e tentativas idempotentes têm migrations hospedadas. Convites e isolamento passaram em pgTAP; configuração de Auth/SMTP e fluxo com contas persistentes seguem pendentes. |
 | C03 · Catálogo e prescrição | parcial | Catálogo, revisão de direitos, rotinas versionadas, publicação e players YouTube/MP4 têm código e migrations hospedadas. 17 casos pgTAP passaram; acervo final e prova nos aparelhos aguardam validação. |
@@ -81,6 +81,6 @@ Iniciar Docker e executar `npx --yes supabase@^3.5.0 start` e `test db`; corrigi
 - Novas telas privadas para configuração da consultoria e do aluno, ajuda, finanças/faturas, equipe, privacidade, avaliações, arquivos e avisos. Migrations com RLS e funções internas em schema privado.
 - A matriz `MATRIZ_ACOES_PRIVADAS.md` registra perfil, origem, rótulo, destino, permissão, estado esperado e teste. Ajuda pública, entrada, demonstração e proteção sem sessão foram conferidas no navegador.
 - Testes locais: lint e TypeScript sem erros; Jest 7 suítes/33 casos aprovados; dependências Expo, configuração Supabase e export web passaram. O export web empacotou 50 bundles de rota e 173 ativos.
-- O GitHub público está vazio e pronto para a publicação inicial em `main`; `origin` configurado, árvore revisada e staged sem `.env.local` ou capturas. Commit e push ainda faltam.
+- A publicação inicial `f743b7e` foi enviada à branch `main`; `.env.local` e capturas ficaram fora dela. O workflow `Verificações` (run `47601661164`) falhou no lint automático, que instalou ESLint sem configuração versionada; TypeScript e Jest foram pulados. A configuração flat do Expo e as dependências de lint agora estão declaradas, aguardando nova execução no GitHub.
 - Bloqueios do smoke autenticado: não há titular, workspace nem usuário de teste no Supabase; e-mail transacional/callbacks, contato oficial e política de retenção ainda precisam de dados da consultoria. EAS/Apple/Google, assinatura, SDK Android e aparelhos reais também faltam.
 - `npm audit` registrou 20 alertas moderados em dependências indiretas de teste/build; a correção forçada rebaixa Expo/Jest e foi evitada. Capturas e plano visual de outra tarefa seguem preservados fora do push.
