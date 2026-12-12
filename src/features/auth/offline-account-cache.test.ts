@@ -1,3 +1,5 @@
+import { describe, expect, it } from '@jest/globals';
+
 import { isFreshConfirmedStudentArea } from './offline-account-cache';
 
 const now = Date.parse('2026-12-12T12:00:00Z');

@@ -82,7 +82,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [area, setArea] = useState<AccountArea | null>(null);
   const [mfaState, setMfaState] = useState<CoachMfaState | null>(null);
   const [areaLoading, setAreaLoading] = useState(false);
-  const [isOffline, setIsOffline] = useState(false);
+  const [isOffline, setIsOffline] = useState(isBrowserOffline);
   const sessionRef = useRef<Session | null>(null);
 
   useEffect(() => {
@@ -195,7 +195,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, []);
 
   useEffect(() => {
-    if (isBrowserOffline()) setIsOffline(true);
     if (typeof window === 'undefined') return;
     const onOffline = () => {
       const current = sessionRef.current;
