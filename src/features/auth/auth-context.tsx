@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { resolveAccountArea, type AccountArea } from './account-area';
 import { getCoachMfaState, type CoachMfaState } from './coach-mfa';
 import { isFreshConfirmedStudentArea } from './offline-account-cache';
+import { disablePushForSession } from '@/features/account/push-service';
 import { clearTrainingDataForAccount } from '@/features/training/training-session-sqlite';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 
@@ -90,8 +91,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (!client) return;
 
     let mounted = true;
-    const applySession = (nextSession: Session | null) => {
-      const previousUserId = sessionRef.current?.user.id;
+    let authEventSeen = false;
+    let sessionRevision = 0;
+    const commitSession = (nextSession: Session | null) => {
+      const previousSession = sessionRef.current;
+      const previousUserId = previousSession?.user.id;
       const nextUserId = nextSession?.user.id;
       if (previousUserId && previousUserId !== nextUserId) {
         clearCachedArea(previousUserId);
@@ -108,14 +112,28 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setMfaState(null);
       }
     };
+    const applySession = (nextSession: Session | null) => {
+      const revision = ++sessionRevision;
+      const previousSession = sessionRef.current;
+      if (previousSession?.user.id && previousSession.user.id !== nextSession?.user.id) {
+        void disablePushForSession(previousSession.access_token)
+          .catch(() => undefined)
+          .finally(() => {
+            if (mounted && revision === sessionRevision) commitSession(nextSession);
+          });
+        return;
+      }
+      commitSession(nextSession);
+    };
     const { data: { subscription } } = client.auth.onAuthStateChange((_event, nextSession) => {
       if (!mounted) return;
+      authEventSeen = true;
       applySession(nextSession);
       setAuthLoading(false);
     });
 
     void client.auth.getSession().then(({ data, error }) => {
-      if (!mounted) return;
+      if (!mounted || authEventSeen) return;
       const retainedSession = error && isNetworkUnavailable(error) && hasFreshSession(sessionRef.current)
         ? sessionRef.current
         : null;
@@ -123,7 +141,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       applySession(nextSession);
       setAuthLoading(false);
     }).catch((error) => {
-      if (!mounted) return;
+      if (!mounted || authEventSeen) return;
       const retainedSession = isNetworkUnavailable(error) && hasFreshSession(sessionRef.current)
         ? sessionRef.current
         : null;
@@ -222,6 +240,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (!client) return;
     const userId = session?.user.id;
     if (userId) {
+      if (session?.access_token) await disablePushForSession(session.access_token).catch(() => false);
       await clearTrainingDataForAccount(userId);
       clearCachedArea(userId);
     }

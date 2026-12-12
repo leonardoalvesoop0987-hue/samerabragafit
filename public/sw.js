@@ -3,6 +3,7 @@ const CACHE_PREFIX = 'samera-pwa-shell-';
 const CACHE_NAME = `${CACHE_PREFIX}${BUILD_ID}`;
 const APP_SHELL = ['/', '/training', '/manifest.webmanifest'];
 const STATIC_ASSET = /\.(?:js|css|mjs|wasm|woff2?|ttf|otf|png|jpe?g|webp|svg|ico)$/i;
+const PUSH_PATHS = new Set(['/training', '/student-invoices', '/assessments', '/feedbacks', '/privacy', '/notifications']);
 
 function isOfflineNavigation(pathname) {
   return pathname === '/'
@@ -29,6 +30,51 @@ self.addEventListener('activate', (event) => {
       if (request.mode === 'navigate' && (!isOfflineNavigation(url.pathname) || url.search)) await cache.delete(request);
     }
     await self.clients.claim();
+  })());
+});
+
+self.addEventListener('push', (event) => {
+  event.waitUntil((async () => {
+    let data = {};
+    try {
+      const parsed = event.data?.json();
+      if (parsed && typeof parsed === 'object') data = parsed;
+    } catch { data = {}; }
+    const route = PUSH_PATHS.has(data.route) ? data.route : '/notifications';
+    const notificationId = typeof data.notificationId === 'string' && /^[0-9a-f-]{36}$/i.test(data.notificationId)
+      ? data.notificationId
+      : '';
+    await self.registration.showNotification('Sâmera Braga Treinos', {
+      body: 'Você tem uma nova atualização na sua conta.',
+      icon: '/pwa-icon.png',
+      badge: '/pwa-icon.png',
+      tag: notificationId ? `samera-${notificationId}` : undefined,
+      renotify: false,
+      data: { route },
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const route = PUSH_PATHS.has(event.notification.data?.route)
+    ? event.notification.data.route
+    : '/notifications';
+  const target = new URL(route, self.location.origin);
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const existing = windows.find((client) => {
+      const current = new URL(client.url);
+      return current.origin === self.location.origin
+        && current.search === ''
+        && current.pathname !== '/auth/callback';
+    });
+    if (existing) {
+      if ('navigate' in existing) await existing.navigate(target.href);
+      await existing.focus();
+      return;
+    }
+    await self.clients.openWindow(target.href);
   })());
 });
 

@@ -1,0 +1,27 @@
+name: Banco Supabase
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.6.0
+
+      - name: Iniciar Supabase local
+        run: supabase start
+
+      - name: Recriar banco local pelas migrations
+        run: supabase db reset --local
+
+      - name: Executar testes pgTAP
+        run: supabase test db

@@ -331,7 +331,7 @@ function StudentSettingsContent() {
           <AccountToggle label="Faturas e pagamentos registrados" value={preferences.billing_updates} onChange={(value) => changePreference('billing_updates', value)} />
           <AccountToggle label="Novidades da consultoria" value={preferences.product_updates} onChange={(value) => changePreference('product_updates', value)} />
           <AccountToggle label="Avaliações e resultados" value={preferences.assessment_updates} onChange={(value) => changePreference('assessment_updates', value)} />
-          <Text style={accountStyles.muted}>Estas preferências controlam os avisos do app. Notificações push dependem da configuração de entrega do dispositivo.</Text>
+          <Text style={accountStyles.muted}>Estas preferências controlam quais categorias podem gerar avisos e notificações push.</Text>
         </AccountPanel>
         <AccountButton label="Ajuda e suporte" secondary onPress={() => router.push('/help')} />
         <AccountButton label="Sair da conta" secondary onPress={() => void exit()} disabled={saving} />
