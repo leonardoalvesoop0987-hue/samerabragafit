@@ -6,6 +6,7 @@ import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Te
 import { colors, radius, spacing } from '@/constants/theme';
 import { useAuth } from './auth-context';
 import { getSupabaseClient } from '@/lib/supabase';
+import { signInWithSharedInvite } from './shared-invite';
 
 function routeToken(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] ?? '' : value ?? '';
@@ -67,9 +68,13 @@ export default function AcceptInviteScreen() {
     setBusy(true);
     setMessage('');
     try {
-      const emailRedirectTo = Platform.OS === 'web' && typeof window !== 'undefined'
-        ? `${window.location.origin}/auth/callback?next=%2Faccept-invite&token=${encodeURIComponent(token)}`
-        : Linking.createURL('auth/callback', { queryParams: { next: '/accept-invite', token } });
+      if (Platform.OS === 'web') {
+        await signInWithSharedInvite(client, { kind: 'student', token, fullName, email: normalizedEmail, password });
+        attempted.current = false;
+        setMessage('Confirmando o convite…');
+        return;
+      }
+      const emailRedirectTo = Linking.createURL('auth/callback', { queryParams: { next: '/accept-invite', token } });
       const { data, error } = await client.auth.signUp({
         email: normalizedEmail,
         password,
@@ -84,7 +89,7 @@ export default function AcceptInviteScreen() {
         setMessage('Confira seu e-mail para confirmar a conta e concluir o convite.');
       }
     } catch {
-      setMessage('Não foi possível conectar agora. Confira a rede e tente novamente.');
+      setMessage('Confira o e-mail, a senha e a validade do convite. Se precisar, fale com a consultoria.');
     } finally {
       setBusy(false);
     }
@@ -98,7 +103,7 @@ export default function AcceptInviteScreen() {
     <SafeAreaView style={styles.page}>
       <KeyboardAvoidingView style={styles.content} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable accessibilityRole="button" onPress={() => router.replace('/')} style={styles.back}><Text style={styles.backText}>Voltar</Text></Pressable>
-        <View style={styles.heading}><Text style={styles.eyebrow}>CONVITE DA CONSULTORIA</Text><Text style={styles.title}>Ative seu acesso</Text><Text style={styles.body}>Use o e-mail que recebeu o convite. A conta ficará vinculada à consultoria depois da confirmação.</Text></View>
+        <View style={styles.heading}><Text style={styles.eyebrow}>CONVITE DA CONSULTORIA</Text><Text style={styles.title}>Ative seu acesso</Text><Text style={styles.body}>Use o endereço de e-mail cadastrado no convite. Se já tem uma conta, informe a sua senha atual.</Text></View>
         {!session ? <>
           <Text style={styles.label}>Nome completo</Text>
           <TextInput autoComplete="name" onChangeText={setFullName} placeholder="Seu nome" placeholderTextColor={colors.muted} style={styles.input} value={fullName} />

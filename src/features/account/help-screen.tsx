@@ -90,14 +90,14 @@ function HelpContent({ userId, area, hasSession }: { userId?: string; area: Acco
         </AccountPanel>
       )}
       <AccountPanel title="Acesso e recuperação">
-        <AccountAction label="Esqueci minha senha" detail="Receber um link de recuperação por e-mail" onPress={() => router.push('/forgot-password')} />
+        <AccountAction label="Esqueci minha senha" detail="Conferir como recuperar o acesso à conta" onPress={() => router.push('/forgot-password')} />
         {!hasSession ? <AccountAction label="Entrar na conta" detail="Acessar a área privada da consultoria" onPress={() => router.push('/login')} /> : null}
         {area === 'coach' ? <AccountAction label="Convidar aluno" detail="Criar um link de acesso com prazo" onPress={() => router.push('/invite-student')} /> : null}
         {area === 'student' ? <AccountAction label="Abrir treinos" detail="Consultar a rotina publicada" onPress={() => router.push('/(student)/training')} /> : null}
       </AccountPanel>
       <AccountPanel title="Dúvidas rápidas">
         <Text style={accountStyles.strong}>Não consigo entrar</Text>
-        <Text style={accountStyles.muted}>Confira o endereço de e-mail, use a recuperação de senha e abra o link no mesmo aparelho. Se o link expirou, peça outro.</Text>
+        <Text style={accountStyles.muted}>Confira o endereço de e-mail cadastrado e consulte os canais de recuperação. Se o link expirou, peça outro à consultoria.</Text>
         <Text style={accountStyles.strong}>O treino não aparece</Text>
         <Text style={accountStyles.muted}>A rotina só aparece depois que a Sâmera publica uma versão para o seu vínculo ativo. Atualize a tela e confira se entrou na conta certa.</Text>
         <Text style={accountStyles.strong}>A fatura está diferente</Text>

@@ -7,6 +7,20 @@ import { colors, radius, spacing } from '@/constants/theme';
 import { getSupabaseClient } from '@/lib/supabase';
 
 export function ForgotPasswordScreen() {
+  if (Platform.OS === 'web') {
+    return (
+      <View style={styles.page}>
+        <Link href="/login" style={styles.back}>Voltar ao acesso</Link>
+        <Text style={styles.title}>Recuperar acesso</Text>
+        <Text style={styles.body}>Peça à consultoria um link individual para escolher uma senha nova. Tenha em mãos o endereço de e-mail cadastrado.</Text>
+        <Link href="/help" style={styles.back}>Ver canais de atendimento</Link>
+      </View>
+    );
+  }
+  return <EmailRecoveryForm />;
+}
+
+function EmailRecoveryForm() {
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);

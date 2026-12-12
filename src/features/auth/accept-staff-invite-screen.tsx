@@ -7,6 +7,7 @@ import { colors, radius, spacing } from '@/constants/theme';
 import { getCoachMfaState } from '@/features/auth/coach-mfa';
 import { useAuth } from './auth-context';
 import { getSupabaseClient } from '@/lib/supabase';
+import { signInWithSharedInvite } from './shared-invite';
 
 function first(value: string | string[] | undefined) { return Array.isArray(value) ? value[0] ?? '' : value ?? ''; }
 
@@ -59,9 +60,13 @@ export default function AcceptStaffInviteScreen() {
     if (!client) { setMessage('O ambiente Supabase ainda não está configurado.'); return; }
     setBusy(true); setMessage('');
     try {
-      const emailRedirectTo = Platform.OS === 'web' && typeof window !== 'undefined'
-        ? `${window.location.origin}/auth/callback?next=%2Faccept-staff-invite&token=${encodeURIComponent(token)}`
-        : Linking.createURL('auth/callback', { queryParams: { next: '/accept-staff-invite', token } });
+      if (Platform.OS === 'web') {
+        await signInWithSharedInvite(client, { kind: 'staff', token, fullName, email: normalizedEmail, password });
+        attempted.current = false;
+        setMessage('Confirmando o convite…');
+        return;
+      }
+      const emailRedirectTo = Linking.createURL('auth/callback', { queryParams: { next: '/accept-staff-invite', token } });
       const { data, error } = await client.auth.signUp({
         email: normalizedEmail,
         password,
@@ -70,7 +75,7 @@ export default function AcceptStaffInviteScreen() {
       if (error) setMessage('Não foi possível criar a conta. Confira o e-mail e tente novamente.');
       else if (data.session) { attempted.current = false; setMessage('Conta criada. Confirmando o convite…'); }
       else setMessage('Confira seu e-mail para confirmar a conta e concluir o convite.');
-    } catch { setMessage('Não foi possível conectar agora. Confira a rede e tente novamente.'); }
+    } catch { setMessage('Confira o e-mail, a senha e a validade do convite. Se precisar, fale com a consultoria.'); }
     finally { setBusy(false); }
   }
 
@@ -82,7 +87,7 @@ export default function AcceptStaffInviteScreen() {
       <View style={styles.heading}>
         <Text style={styles.eyebrow}>CONVITE DA EQUIPE</Text>
         <Text style={styles.title}>Ative o acesso profissional</Text>
-        <Text style={styles.body}>A conta precisa usar o e-mail que recebeu o convite. O acesso à equipe exige autenticação multifator.</Text>
+        <Text style={styles.body}>Use o endereço cadastrado no convite e a senha atual se já tem uma conta. O acesso à equipe exige autenticação multifator.</Text>
       </View>
       {!session ? <>
         <Text style={styles.label}>Nome completo</Text>
