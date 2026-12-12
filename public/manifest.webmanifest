@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Sâmera Braga Treinos",
+  "short_name": "Sâmera Treinos",
+  "description": "Treinos e acompanhamento da consultoria Sâmera Braga.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#E3E1E3",
+  "theme_color": "#E3E1E3",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/pwa-icon.png",
+      "sizes": "1254x1254",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

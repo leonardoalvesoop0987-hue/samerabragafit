@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import { router } from 'expo-router';
-import { Text } from 'react-native';
+import { Image, Platform, Text, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as Linking from 'expo-linking';
+import { File } from 'expo-file-system';
 
 import { getCoachWorkspaceId } from '@/features/coach/student-service';
 import { useAuth } from '@/features/auth/auth-context';
 import { getSupabaseClient } from '@/lib/supabase';
 
 import {
+  loadMyAvatarUrl,
   loadCoachWorkspaceProfile,
   loadMyProfile,
   loadUserPreferences,
   saveCoachWorkspaceProfile,
+  saveMyAvatarPath,
   saveMyProfile,
   saveUserPreferences,
   type UserPreferences,
   type WorkspaceProfile,
 } from './account-service';
 import { AccountButton, AccountField, AccountLoader, AccountMessage, AccountPage, AccountPanel, AccountToggle, accountStyles } from './account-ui';
+import { createInviteRequestId } from '@/features/coach/student-service';
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : 'Não foi possível salvar as alterações.';
@@ -116,11 +122,20 @@ export function CoachSettingsScreen() {
 }
 
 export function StudentSettingsScreen() {
+  const { session } = useAuth();
+  return <StudentSettingsContent key={session?.user.id ?? 'signed-out'} />;
+}
+
+function StudentSettingsContent() {
   const { session, signOut } = useAuth();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [reauthCode, setReauthCode] = useState('');
+  const [reauthSent, setReauthSent] = useState(false);
+  const [avatarPath, setAvatarPath] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<UserPreferences>({ training_updates: true, billing_updates: true, product_updates: false, assessment_updates: true });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -136,6 +151,8 @@ export function StudentSettingsScreen() {
     ]);
     setName(profile.full_name ?? '');
     setPhone(profile.phone ?? '');
+    setAvatarPath(profile.avatar_path);
+    setAvatarUrl(await loadMyAvatarUrl(client, profile.avatar_path));
     setEmail(session.user.email ?? '');
     setPreferences(nextPreferences);
   }, [session?.user.email, session?.user.id]);
@@ -152,32 +169,128 @@ export function StudentSettingsScreen() {
     setPreferences((current) => ({ ...current, [key]: value }));
   }
 
-  async function save() {
+  async function saveProfile() {
     const client = getSupabaseClient();
     if (!client || !session?.user.id) return;
     if (!name.trim()) { setError('Informe seu nome.'); return; }
-    if (newPassword && newPassword.length < 10) { setError('A senha precisa ter pelo menos 10 caracteres.'); return; }
     setSaving(true);
     setError('');
     setNotice('');
-    let emailNeedsConfirmation = false;
     try {
       await saveMyProfile(client, session.user.id, { full_name: name, phone });
       await saveUserPreferences(client, session.user.id, preferences);
-      if (email.trim().toLowerCase() !== (session.user.email ?? '').toLowerCase()) {
-        const { error: emailError } = await client.auth.updateUser({ email: email.trim().toLowerCase() });
-        if (emailError) throw emailError;
-        emailNeedsConfirmation = true;
-      }
-      if (newPassword) {
-        const { error: passwordError } = await client.auth.updateUser({ password: newPassword });
-        if (passwordError) throw passwordError;
-        setNewPassword('');
-      }
-      setNotice(emailNeedsConfirmation
-        ? 'Dados salvos. Confira a caixa de entrada do novo e-mail para confirmar a alteração.'
-        : 'Seus dados e avisos foram salvos.');
+      setNotice('Seu nome, telefone e preferências foram salvos.');
     } catch (saveError) { setError(message(saveError)); }
+    finally { setSaving(false); }
+  }
+
+  async function changeEmail() {
+    const client = getSupabaseClient();
+    const nextEmail = email.trim().toLowerCase();
+    if (!client || !nextEmail.includes('@')) { setError('Informe um e-mail válido.'); return; }
+    if (nextEmail === (session?.user.email ?? '').toLowerCase()) { setError('O novo e-mail é igual ao atual.'); return; }
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const emailRedirectTo = Platform.OS === 'web'
+        ? `${window.location.origin}/auth/callback?next=%2Fstudent-settings`
+        : Linking.createURL('/auth/callback?next=%2Fstudent-settings');
+      const { data, error: updateError } = await client.auth.updateUser({ email: nextEmail }, { emailRedirectTo });
+      if (updateError) throw updateError;
+      if (data.user.email?.toLowerCase() === nextEmail) {
+        setEmail(nextEmail);
+        setNotice('E-mail atualizado. Use o novo endereço no próximo acesso.');
+      } else setNotice('Pedido enviado. A alteração aguarda os links de confirmação do Supabase, que retornam a este Perfil na PWA.');
+    } catch (updateError) {
+      const detail = message(updateError);
+      if (/reauth|re-auth|reautent/i.test(detail)) {
+        setError('O Supabase pediu uma sessão recente para trocar o e-mail. Saia, entre novamente e repita a solicitação.');
+      } else setError(detail);
+    } finally { setSaving(false); }
+  }
+
+  async function sendPasswordReauth() {
+    const client = getSupabaseClient();
+    if (!client) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const { error: reauthError } = await client.auth.reauthenticate();
+      if (reauthError) throw reauthError;
+      setReauthSent(true);
+      setNotice('Código de confirmação enviado ao e-mail atual. Digite o código para concluir a troca de senha.');
+    } catch (reauthError) { setError(message(reauthError)); }
+    finally { setSaving(false); }
+  }
+
+  async function changePassword() {
+    const client = getSupabaseClient();
+    if (!client) return;
+    if (newPassword.length < 10) { setError('A senha precisa ter pelo menos 10 caracteres.'); return; }
+    if (reauthSent && !/^\d{6}$/.test(reauthCode)) { setError('Informe o código de seis dígitos enviado ao e-mail atual.'); return; }
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const { error: passwordError } = await client.auth.updateUser(reauthSent
+        ? { password: newPassword, nonce: reauthCode }
+        : { password: newPassword });
+      if (passwordError) throw passwordError;
+      setNewPassword(''); setReauthCode(''); setReauthSent(false);
+      setNotice('Senha atualizada. Use a nova senha no próximo acesso.');
+    } catch (passwordError) {
+      const detail = message(passwordError);
+      if (!reauthSent && /reauth|re-auth|reautent/i.test(detail)) {
+        try {
+          const { error: reauthError } = await client.auth.reauthenticate();
+          if (reauthError) throw reauthError;
+          setReauthSent(true);
+          setNotice('O Supabase pediu uma confirmação de identidade. Digite o código enviado para concluir.');
+        } catch (reauthError) { setError(message(reauthError)); }
+      } else setError(detail);
+    } finally { setSaving(false); }
+  }
+
+  async function chooseAvatar() {
+    const client = getSupabaseClient();
+    if (!client || !session?.user.id) return;
+    setError(''); setNotice('');
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) { setError('Permita o acesso às Fotos para escolher uma imagem.'); return; }
+      const selection = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.82 });
+      if (selection.canceled || !selection.assets[0]) return;
+      const asset = selection.assets[0];
+      const mimeType = asset.mimeType ?? 'image/jpeg';
+      if (!['image/jpeg', 'image/png'].includes(mimeType)) { setError('Escolha uma foto JPG ou PNG.'); return; }
+      if (asset.fileSize && asset.fileSize > 5242880) { setError('A foto precisa ter até 5 MB.'); return; }
+      setSaving(true);
+      const oldPath = avatarPath;
+      const extension = mimeType === 'image/png' ? 'png' : 'jpg';
+      const nextPath = `${session.user.id}/${createInviteRequestId()}.${extension}`;
+      const content = asset.file ? await asset.file.arrayBuffer() : await new File(asset.uri).arrayBuffer();
+      const { error: uploadError } = await client.storage.from('private-profile-avatars').upload(nextPath, content, { contentType: mimeType, upsert: false });
+      if (uploadError) throw uploadError;
+      let signed: string | null;
+      try { signed = await loadMyAvatarUrl(client, nextPath); await saveMyAvatarPath(client, nextPath); }
+      catch (saveError) { await client.storage.from('private-profile-avatars').remove([nextPath]); throw saveError; }
+      setAvatarPath(nextPath); setAvatarUrl(signed);
+      if (oldPath) {
+        const { error: removeError } = await client.storage.from('private-profile-avatars').remove([oldPath]);
+        if (removeError) setNotice('Foto atualizada. A foto anterior permanece inacessível e precisa de limpeza pela equipe.');
+        else setNotice('Foto de perfil atualizada.');
+      } else setNotice('Foto de perfil atualizada.');
+    } catch (avatarError) { setError(message(avatarError)); }
+    finally { setSaving(false); }
+  }
+
+  async function removeAvatar() {
+    const client = getSupabaseClient();
+    if (!client || !avatarPath) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const oldPath = avatarPath;
+      await saveMyAvatarPath(client, null);
+      setAvatarPath(null); setAvatarUrl(null);
+      const { error: removeError } = await client.storage.from('private-profile-avatars').remove([oldPath]);
+      setNotice(removeError ? 'Foto removida do Perfil. A cópia antiga precisa de limpeza pela equipe.' : 'Foto de perfil removida.');
+    } catch (removeError) { setError(message(removeError)); }
     finally { setSaving(false); }
   }
 
@@ -190,7 +303,7 @@ export function StudentSettingsScreen() {
   }
 
   return (
-    <AccountPage title="Dados pessoais e configurações" subtitle="As alterações de e-mail e senha seguem as confirmações do Supabase Auth.">
+    <AccountPage title="Dados pessoais e configurações" subtitle="Atualize seus dados e controle o acesso da sua conta.">
       {loading ? <AccountLoader label="Carregando seus dados…" /> : null}
       <AccountMessage kind="error">{error}</AccountMessage>
       <AccountMessage kind="success">{notice}</AccountMessage>
@@ -198,11 +311,20 @@ export function StudentSettingsScreen() {
         <AccountPanel title="Perfil">
           <AccountField label="Nome" value={name} onChangeText={setName} maxLength={160} />
           <AccountField label="Telefone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={32} />
-          <Text style={accountStyles.muted}>A foto de perfil não pode ser alterada até o armazenamento privado da conta estar configurado.</Text>
+          {avatarUrl ? <Image accessibilityLabel="Foto do perfil" source={{ uri: avatarUrl }} style={{ width: 96, height: 96, borderRadius: 48 }} /> : <View accessibilityLabel="Imagem padrão do perfil" style={{ width: 96, height: 96, borderRadius: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFEAF4' }}><Text style={[accountStyles.strong, { fontSize: 24 }]}>{name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'A'}</Text></View>}
+          <AccountButton label={saving ? 'Aguarde…' : 'Escolher ou trocar foto'} secondary disabled={saving} onPress={() => void chooseAvatar()} />
+          {avatarPath ? <AccountButton label="Remover foto" secondary disabled={saving} onPress={() => void removeAvatar()} /> : null}
+          <Text style={accountStyles.muted}>Fotos JPG ou PNG até 5 MB. A imagem fica em armazenamento privado.</Text>
+          <AccountButton label={saving ? 'Salvando…' : 'Salvar nome, telefone e avisos'} disabled={saving} onPress={() => void saveProfile()} />
         </AccountPanel>
         <AccountPanel title="Acesso à conta">
           <AccountField label="E-mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+          <AccountButton label={saving ? 'Enviando…' : 'Solicitar troca de e-mail'} secondary disabled={saving} onPress={() => void changeEmail()} />
+          <Text style={accountStyles.muted}>A alteração aguarda as confirmações configuradas no Supabase. O link retorna à PWA.</Text>
           <AccountField label="Nova senha" value={newPassword} onChangeText={setNewPassword} secureTextEntry autoCapitalize="none" placeholder="Deixe em branco para manter a senha atual" />
+          {reauthSent ? <AccountField label="Código de confirmação" value={reauthCode} onChangeText={(value) => setReauthCode(value.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" maxLength={6} /> : null}
+          {reauthSent ? <AccountButton label="Reenviar código" secondary disabled={saving} onPress={() => void sendPasswordReauth()} /> : null}
+          <AccountButton label={saving ? 'Atualizando…' : 'Alterar senha'} secondary disabled={saving || !newPassword} onPress={() => void changePassword()} />
         </AccountPanel>
         <AccountPanel title="Avisos">
           <AccountToggle label="Treinos e feedbacks" value={preferences.training_updates} onChange={(value) => changePreference('training_updates', value)} />
@@ -211,7 +333,6 @@ export function StudentSettingsScreen() {
           <AccountToggle label="Avaliações e resultados" value={preferences.assessment_updates} onChange={(value) => changePreference('assessment_updates', value)} />
           <Text style={accountStyles.muted}>Estas preferências controlam os avisos do app. Notificações push dependem da configuração de entrega do dispositivo.</Text>
         </AccountPanel>
-        <AccountButton label={saving ? 'Salvando…' : 'Salvar alterações'} onPress={() => void save()} disabled={saving} />
         <AccountButton label="Ajuda e suporte" secondary onPress={() => router.push('/help')} />
         <AccountButton label="Sair da conta" secondary onPress={() => void exit()} disabled={saving} />
       </> : null}

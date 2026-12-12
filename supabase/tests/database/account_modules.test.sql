@@ -1,6 +1,6 @@
 begin;
 
-select plan(38);
+select plan(48);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -108,6 +108,23 @@ select is((public.submit_student_assessment(
 select is((public.submit_student_assessment(
   current_setting('test.assessment')::uuid, '{"weight_kg":"64,5","notes":"Sem observações"}'::jsonb
 )).id::text, current_setting('test.assessment'), 'repetir a resposta mantém o mesmo registro');
+select set_config('test.proof', (public.begin_workspace_file_upload(
+  '5b000000-0000-0000-0000-000000000001', 'comprovante.pdf', 'application/pdf', 4096,
+  'document', '5c000000-0000-0000-0000-000000000003', current_setting('test.invoice')::uuid
+)).id::text, true);
+select is((public.begin_workspace_file_upload(
+  '5b000000-0000-0000-0000-000000000001', 'comprovante.pdf', 'application/pdf', 4096,
+  'document', '5c000000-0000-0000-0000-000000000003', current_setting('test.invoice')::uuid
+)).id::text, current_setting('test.proof'), 'repetir o início do envio reutiliza o mesmo registro');
+select is((public.begin_workspace_file_upload(
+  '5b000000-0000-0000-0000-000000000001', 'comprovante.pdf', 'application/pdf', 4096,
+  'document', '5c000000-0000-0000-0000-000000000003', current_setting('test.invoice')::uuid
+)).invoice_id::text, current_setting('test.invoice'), 'o comprovante fica ligado à própria fatura');
+select is((public.begin_workspace_file_upload(
+  '5b000000-0000-0000-0000-000000000001', 'comprovante.pdf', 'application/pdf', 4096,
+  'document', '5c000000-0000-0000-0000-000000000003', current_setting('test.invoice')::uuid
+)).upload_status, 'pending', 'o registro fica pendente até confirmar o objeto');
+select is((select count(*)::integer from public.workspace_files where id = current_setting('test.proof')::uuid), 0, 'aluno não lê metadados de um upload incompleto');
 select set_config('test.file', (public.register_workspace_file(
   '5b000000-0000-0000-0000-000000000001', 'progresso.png', 'image/png', 2048, 'progress_photo'
 )).id::text, true);
@@ -131,6 +148,10 @@ select set_config('request.jwt.claim.sub', '59000000-0000-0000-0000-000000000003
 select set_config('request.jwt.claim.email', 'student-b@example.test', true);
 select set_config('request.jwt.claim.aal', 'aal1', true);
 select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000003","role":"authenticated","email":"student-b@example.test","aal":"aal1"}', true);
+select ok(app_private.can_read_profile_avatar('59000000-0000-0000-0000-000000000003'), 'aluna pode consultar o próprio avatar privado');
+select ok(not app_private.can_read_profile_avatar('59000000-0000-0000-0000-000000000002'), 'aluna não consulta avatar de outra conta');
+select ok(has_column_privilege('authenticated', 'public.profiles', 'full_name', 'UPDATE'), 'aluna pode atualizar o próprio nome');
+select ok(not has_column_privilege('authenticated', 'public.profiles', 'avatar_path', 'UPDATE'), 'avatar só muda pela função validada');
 select is((select count(*)::integer from public.invoices where id = current_setting('test.invoice')::uuid), 0, 'outra aluna não consulta a fatura');
 select is((select count(*)::integer from public.student_assessments where id = current_setting('test.assessment')::uuid), 0, 'outra aluna não consulta a avaliação');
 select is((select count(*)::integer from public.workspace_files where id = current_setting('test.file')::uuid), 0, 'outra aluna não consulta o arquivo');
@@ -141,6 +162,14 @@ select throws_ok(
 select throws_ok(
   $$select public.mark_workspace_file_deleted(current_setting('test.file')::uuid)$$,
   '42501', 'File or delete permission not found', 'aluna não remove arquivo de outra conta'
+);
+select throws_ok(
+  $$select public.begin_workspace_file_upload('5b000000-0000-0000-0000-000000000001', 'outro.pdf', 'application/pdf', 1024, 'document', '5c000000-0000-0000-0000-000000000004', current_setting('test.invoice')::uuid)$$,
+  '42501', 'Invoice or invoice proof permission not found', 'aluna B não vincula comprovante à fatura de A'
+);
+select throws_ok(
+  $$select public.set_my_profile_avatar('59000000-0000-0000-0000-000000000002/foto.jpg')$$,
+  '22023', 'Avatar path is invalid or missing', 'aluna não define caminho de avatar de outra conta'
 );
 
 select set_config('request.jwt.claim.sub', '59000000-0000-0000-0000-000000000001', true);

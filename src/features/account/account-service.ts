@@ -129,7 +129,7 @@ export async function loadPublicHelpProfile(client: SupabaseClient) {
 
 export async function loadUserPreferences(client: SupabaseClient, userId: string): Promise<UserPreferences> {
   const { data, error } = await client.from('user_preferences')
-    .select('training_updates,billing_updates,product_updates')
+    .select('training_updates,billing_updates,product_updates,assessment_updates')
     .eq('user_id', userId)
     .maybeSingle();
   throwIfError(error);
@@ -142,9 +142,9 @@ export async function saveUserPreferences(client: SupabaseClient, userId: string
 }
 
 export async function loadMyProfile(client: SupabaseClient, userId: string) {
-  const { data, error } = await client.from('profiles').select('full_name,phone').eq('id', userId).single();
+  const { data, error } = await client.from('profiles').select('full_name,phone,avatar_path').eq('id', userId).single();
   throwIfError(error);
-  return data as { full_name: string | null; phone: string | null };
+  return data as { full_name: string | null; phone: string | null; avatar_path: string | null };
 }
 
 export async function saveMyProfile(client: SupabaseClient, userId: string, values: { full_name: string; phone: string }) {
@@ -153,6 +153,18 @@ export async function saveMyProfile(client: SupabaseClient, userId: string, valu
     phone: values.phone.trim() || null,
   }).eq('id', userId);
   throwIfError(error);
+}
+
+export async function saveMyAvatarPath(client: SupabaseClient, path: string | null) {
+  const { error } = await client.rpc('set_my_profile_avatar', { target_path: path });
+  throwIfError(error);
+}
+
+export async function loadMyAvatarUrl(client: SupabaseClient, path: string | null) {
+  if (!path) return null;
+  const { data, error } = await client.storage.from('private-profile-avatars').createSignedUrl(path, 300);
+  throwIfError(error);
+  return data?.signedUrl ?? null;
 }
 
 export async function listInvoices(client: SupabaseClient, workspaceId: string) {

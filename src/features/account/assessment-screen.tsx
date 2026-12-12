@@ -22,6 +22,11 @@ function messageFor(error: unknown) { return error instanceof Error ? error.mess
 export function AssessmentsScreen() {
   const { session, area } = useAuth();
   const isCoach = area === 'coach';
+  return <AssessmentContent key={`${area ?? 'public'}:${session?.user.id ?? 'signed-out'}`} isCoach={isCoach} />;
+}
+
+function AssessmentContent({ isCoach }: { isCoach: boolean }) {
+  const { session } = useAuth();
   const [workspaceId, setWorkspaceId] = useState('');
   const [students, setStudents] = useState<Student[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -87,7 +92,7 @@ export function AssessmentsScreen() {
     if (!client || !canManageAssessments) return;
     setSaving(true); setError(''); setNotice('');
     try {
-      const { error: publishError } = await client.rpc('publish_assessment_template', {
+      const { data, error: publishError } = await client.rpc('publish_assessment_template', {
         target_workspace: workspaceId,
         template_name: 'Avaliação inicial',
         target_fields: [
@@ -96,8 +101,10 @@ export function AssessmentsScreen() {
         ],
       });
       if (publishError) throw publishError;
+      const published = (Array.isArray(data) ? data[0] : data) as Template | null;
+      if (published?.id) setTemplates((current) => [published, ...current.filter((item) => item.id !== published.id)]);
       setNotice('Nova versão do modelo publicada. Avaliações já enviadas preservam a versão anterior.');
-      await reload();
+      void reload().catch((loadError: unknown) => setError(`Modelo publicado, mas a lista não atualizou. ${messageFor(loadError)}`));
     } catch (publishError) { setError(messageFor(publishError)); }
     finally { setSaving(false); }
   }
@@ -108,10 +115,12 @@ export function AssessmentsScreen() {
     if (!client || !template || !canManageAssessments) return;
     setSaving(true); setError(''); setNotice('');
     try {
-      const { error: requestError } = await client.rpc('request_student_assessment', { target_student: student.id, target_template: template.id });
+      const { data, error: requestError } = await client.rpc('request_student_assessment', { target_student: student.id, target_template: template.id });
       if (requestError) throw requestError;
+      const requested = (Array.isArray(data) ? data[0] : data) as RecordRow | null;
+      if (requested?.id) setRecords((current) => [requested, ...current.filter((item) => item.id !== requested.id)]);
       setNotice(`Solicitação enviada para ${student.full_name}.`);
-      await reload();
+      void reload().catch((loadError: unknown) => setError(`Solicitação enviada, mas a lista não atualizou. ${messageFor(loadError)}`));
     } catch (requestError) { setError(messageFor(requestError)); }
     finally { setSaving(false); }
   }
@@ -119,12 +128,15 @@ export function AssessmentsScreen() {
   async function submitAnswers(record: RecordRow, answers: Record<string, string>) {
     const client = getSupabaseClient();
     if (!client) return;
+    const missing = record.fields_snapshot.find((field) => field.required && !(answers[field.key] ?? '').trim());
+    if (missing) { setError(`Preencha o campo obrigatório: ${missing.label}.`); return; }
     setSaving(true); setError(''); setNotice('');
     try {
       const { error: submitError } = await client.rpc('submit_student_assessment', { target_assessment: record.id, target_answers: answers });
       if (submitError) throw submitError;
       setNotice('Respostas enviadas para a consultoria.');
-      await reload();
+      setRecords((current) => current.map((item) => item.id === record.id ? { ...item, status: 'submitted', answers } : item));
+      void reload().catch((loadError: unknown) => setError(`Respostas enviadas, mas a lista não atualizou. ${messageFor(loadError)}`));
     } catch (submitError) { setError(messageFor(submitError)); }
     finally { setSaving(false); }
   }
@@ -136,15 +148,22 @@ export function AssessmentsScreen() {
     try {
       const { error: reviewError } = await client.rpc('review_student_assessment', { target_assessment: record.id, review_note: note });
       if (reviewError) throw reviewError;
+      setRecords((current) => current.map((item) => item.id === record.id ? { ...item, status: 'reviewed', result_note: note.trim() } : item));
       setNotice('Avaliação revisada. O resultado já está visível para o aluno.');
-      await reload();
+      void reload().catch((loadError: unknown) => setError(`Avaliação revisada, mas a lista não atualizou. ${messageFor(loadError)}`));
     } catch (reviewError) { setError(messageFor(reviewError)); }
     finally { setSaving(false); }
+  }
+
+  function retryReload() {
+    setLoading(true); setError('');
+    void reload().catch((loadError: unknown) => setError(messageFor(loadError))).finally(() => setLoading(false));
   }
 
   return <AccountPage title="Avaliações" subtitle={isCoach ? 'Solicite avaliações e revise respostas com modelos versionados.' : 'Responda as solicitações da consultoria e consulte os resultados revisados.'}>
     {loading ? <AccountLoader label="Carregando avaliações…" /> : null}
     <AccountMessage kind="error">{error}</AccountMessage><AccountMessage kind="success">{notice}</AccountMessage>
+    {error && !loading ? <AccountButton label="Tentar carregar novamente" secondary disabled={saving} onPress={retryReload} /> : null}
     {isCoach ? <>
       {canReadAssessments ? <AccountPanel title="Modelo de avaliação">
         {templates[0] ? <Text style={accountStyles.body}>{templates[0].name} · versão {templates[0].version} · {templates[0].fields.length} campos</Text> : <Text style={accountStyles.muted}>Ainda não há um modelo publicado.</Text>}

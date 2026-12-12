@@ -587,7 +587,7 @@ function RoutineCard({ routine, expandedItemId, setExpandedItemId, selected, onS
 }
 
 export function StudentTrainingScreen() {
-  const { session } = useAuth();
+  const { session, isOffline } = useAuth();
   const [routines, setRoutines] = useState<StudentTrainingRoutine[]>([]);
   const [selectedRoutineId, setSelectedRoutineId] = useState('');
   const [expandedItemId, setExpandedItemId] = useState('');
@@ -643,7 +643,8 @@ export function StudentTrainingScreen() {
     <SafeAreaView style={styles.page}>
       <ScrollView contentContainerStyle={styles.content}>
         <PageTitle eyebrow="SEU TREINO" title="Treinos publicados" subtitle="Aqui aparecem as versões atuais enviadas pela sua personal." />
-        <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.refreshButton}><Text style={styles.previewText}>Atualizar treinos</Text></Pressable>
+        {isOffline ? <View style={styles.emptyNotice}><Text style={styles.body}>Acesso offline. Uma sessão salva neste aparelho pode ser retomada abaixo. Os dados do Supabase continuam fora do cache.</Text></View> : null}
+        {!isOffline ? <Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.refreshButton}><Text style={styles.previewText}>Atualizar treinos</Text></Pressable> : null}
         {loading ? <ActivityIndicator accessibilityLabel="Carregando treinos" color={colors.purple} style={styles.loader} /> : null}
         {!loading && !error && routines.length === 0 ? (
           <View style={styles.emptyCard}><Text style={styles.cardTitle}>Ainda sem treino publicado</Text><Text style={styles.body}>Quando a Sâmera publicar sua rotina, a versão aparece aqui com as orientações e os vídeos aprovados.</Text></View>
@@ -658,11 +659,12 @@ export function StudentTrainingScreen() {
             onSelect={() => setSelectedRoutineId(routine.routineId)}
           />
         ))}
-        {selectedRoutine && session?.user.id ? (
-          <TrainingSessionRunner userId={session.user.id} routine={selectedRoutine} client={getSupabaseClient()} />
+        {session?.user.id ? (
+          <TrainingSessionRunner userId={session.user.id} routine={selectedRoutine} client={getSupabaseClient()} offline={isOffline} />
         ) : null}
-        {session?.user.id ? <StudentTrainingHistory client={getSupabaseClient()} userId={session.user.id} /> : null}
-        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+        {session?.user.id && !isOffline ? <StudentTrainingHistory client={getSupabaseClient()} userId={session.user.id} /> : null}
+        {isOffline ? <Text style={styles.bodySmall}>O histórico completo volta a aparecer quando a conexão for restaurada.</Text> : null}
+        {error && !isOffline ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       </ScrollView>
     </SafeAreaView>
   );

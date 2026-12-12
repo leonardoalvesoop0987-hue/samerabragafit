@@ -1,6 +1,6 @@
 import type { ExpoConfig } from 'expo/config';
 
-const appEnvironment = process.env.APP_ENV ?? 'development';
+const appEnvironment = process.env.APP_ENV ?? (process.env.NODE_ENV === 'production' ? 'staging' : 'development');
 const suffix = appEnvironment === 'production' ? '' : `.${appEnvironment}`;
 const appName = appEnvironment === 'production' ? 'Sâmera Braga Treinos' : `Sâmera Braga Treinos (${appEnvironment})`;
 
@@ -26,6 +26,9 @@ const config: ExpoConfig = {
   },
   web: {
     bundler: 'metro',
+    output: 'static',
+    name: 'Sâmera Braga Treinos',
+    shortName: 'Sâmera Treinos',
     favicon: './assets/images/favicon.png',
   },
   plugins: [
@@ -36,6 +39,7 @@ const config: ExpoConfig = {
       },
     }],
     'expo-dev-client',
+    ['expo-image-picker', { photosPermission: 'Permita o acesso às Fotos para escolher uma foto de perfil ou anexar uma imagem à sua consultoria.' }],
     'expo-secure-store',
     'expo-sqlite',
     'expo-video',

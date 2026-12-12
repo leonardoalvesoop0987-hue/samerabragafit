@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+credentials.json
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+artifacts/
+PLANO_AJUSTES_VISUAIS_MOBILE.md

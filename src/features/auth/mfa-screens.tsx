@@ -1,12 +1,14 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/constants/theme';
 import { getSupabaseClient } from '@/lib/supabase';
+import { safePostLoginPath } from './return-path';
 import { useAuth } from './auth-context';
 
 export function MfaChallengeScreen() {
+  const params = useLocalSearchParams<{ next?: string | string[] }>();
   const { session, area, isLoading } = useAuth();
   const [factorId, setFactorId] = useState('');
   const [code, setCode] = useState('');
@@ -38,7 +40,7 @@ export function MfaChallengeScreen() {
     try {
       const { error } = await client.auth.mfa.challengeAndVerify({ factorId, code });
       if (error) { setMessage('O código expirou ou não corresponde. Tente o código atual.'); return; }
-      router.replace('/(coach)');
+      router.replace(safePostLoginPath(typeof params.next === 'string' ? params.next : null, 'coach') ?? '/(coach)');
     } catch {
       setMessage('Não foi possível verificar o código agora. Tente novamente.');
     } finally {
@@ -56,6 +58,7 @@ export function MfaChallengeScreen() {
 }
 
 export function MfaEnrollScreen() {
+  const params = useLocalSearchParams<{ next?: string | string[] }>();
   const { session, area, isLoading } = useAuth();
   const [factorId, setFactorId] = useState('');
   const [secret, setSecret] = useState('');
@@ -98,7 +101,7 @@ export function MfaEnrollScreen() {
     try {
       const { error } = await client.auth.mfa.challengeAndVerify({ factorId, code });
       if (error) { setMessage('O código expirou ou não corresponde. Tente novamente.'); return; }
-      router.replace('/(coach)');
+      router.replace(safePostLoginPath(typeof params.next === 'string' ? params.next : null, 'coach') ?? '/(coach)');
     } catch {
       setMessage('Não foi possível confirmar o cadastro agora. Tente novamente.');
     } finally {

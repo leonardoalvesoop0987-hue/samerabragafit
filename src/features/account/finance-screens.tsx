@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import * as Linking from 'expo-linking';
+import { useFocusEffect } from 'expo-router';
 
-import { getCoachWorkspaceId } from '@/features/coach/student-service';
+import { createInviteRequestId, getCoachWorkspaceId } from '@/features/coach/student-service';
 import { useAuth } from '@/features/auth/auth-context';
 import { getSupabaseClient } from '@/lib/supabase';
 import { colors, radius, spacing } from '@/constants/theme';
@@ -24,6 +28,7 @@ import {
   type Invoice,
 } from './account-service';
 import { AccountButton, AccountField, AccountLoader, AccountMessage, AccountPage, AccountPanel, accountStyles } from './account-ui';
+import { createPrivateFileUrl, listInvoiceProofs, uploadPrivateFile, type InvoiceProof, type PrivateFileAsset, type PrivateFileUpload } from './private-files-service';
 
 type StudentOption = { id: string; full_name: string };
 type InvoiceFilter = 'all' | 'open' | 'paid' | 'cancelled';
@@ -340,8 +345,12 @@ export function StudentInvoicesScreen() {
 function StudentInvoicesContent({ userId }: { userId?: string }) {
   const [profile, setProfile] = useState<Awaited<ReturnType<typeof loadStudentWorkspaceProfile>>>(null);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [proofs, setProofs] = useState<InvoiceProof[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [pendingProof, setPendingProof] = useState<PrivateFileUpload | null>(null);
 
   const reload = useCallback(async () => {
     const client = getSupabaseClient();
@@ -350,21 +359,87 @@ function StudentInvoicesContent({ userId }: { userId?: string }) {
       loadStudentWorkspaceProfile(client, userId),
       listMyInvoices(client),
     ]);
+    const invoiceProofs = await listInvoiceProofs(client, rows.map((invoice) => invoice.id));
     setProfile(workspace);
     setInvoices(rows);
+    setProofs(invoiceProofs);
+    setError('');
   }, [userId]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
+    setLoading(true);
     void Promise.resolve().then(reload).catch((loadError: unknown) => { if (active) setError(errorMessage(loadError)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [reload]);
+  }, [reload]));
+
+  async function sendProof(upload: PrivateFileUpload) {
+    const client = getSupabaseClient();
+    if (!client) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      await uploadPrivateFile(client, upload);
+      setPendingProof(null);
+      setNotice('Comprovante anexado. A fatura continua com a mesma situação até a consultoria registrar a baixa.');
+      void reload().catch((loadError: unknown) => setError(`Comprovante anexado, mas a lista não atualizou. ${errorMessage(loadError)}`));
+    } catch (uploadError) { setError(errorMessage(uploadError)); }
+    finally { setSaving(false); }
+  }
+
+  function proofUpload(invoice: Invoice, asset: PrivateFileAsset) {
+    if (!['application/pdf', 'image/jpeg', 'image/png'].includes(asset.mimeType)) throw new Error('Escolha um PDF, JPG ou PNG.');
+    if (!asset.size || asset.size > 15728640) throw new Error('O comprovante precisa ter até 15 MB.');
+    return { asset, category: 'document' as const, studentId: invoice.student_id, invoiceId: invoice.id, requestId: createInviteRequestId() };
+  }
+
+  async function pickProof(invoice: Invoice, fromPhotos: boolean) {
+    if (invoice.status === 'cancelled') return;
+    try {
+      let asset: PrivateFileAsset;
+      if (fromPhotos) {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) { setError('Permita o acesso às Fotos para escolher uma imagem.'); return; }
+        const selection = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
+        if (selection.canceled || !selection.assets[0]) return;
+        const photo = selection.assets[0];
+        asset = {
+          uri: photo.uri,
+          name: photo.fileName || `comprovante-${new Date().toISOString().slice(0, 10)}.${photo.mimeType === 'image/png' ? 'png' : 'jpg'}`,
+          mimeType: photo.mimeType ?? 'image/jpeg', size: photo.fileSize ?? photo.file?.size ?? 0, file: photo.file,
+        };
+      } else {
+        const selection = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png'], multiple: false, copyToCacheDirectory: true });
+        if (selection.canceled || !selection.assets[0]) return;
+        const file = selection.assets[0];
+        asset = { uri: file.uri, name: file.name, mimeType: file.mimeType || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : ''), size: file.size ?? 0, file: file.file };
+      }
+      const upload = proofUpload(invoice, asset);
+      setPendingProof(upload);
+      await sendProof(upload);
+    } catch (pickError) { setError(errorMessage(pickError)); }
+  }
+
+  async function openProof(file: InvoiceProof) {
+    const client = getSupabaseClient();
+    if (!client) return;
+    setSaving(true); setError('');
+    try { await Linking.openURL(await createPrivateFileUrl(client, file.object_path)); }
+    catch (openError) { setError(`${errorMessage(openError)} Toque no comprovante novamente para solicitar outro link.`); }
+    finally { setSaving(false); }
+  }
+
+  function retryList() {
+    setLoading(true); setError('');
+    void reload().catch((loadError: unknown) => setError(errorMessage(loadError))).finally(() => setLoading(false));
+  }
 
   return (
     <AccountPage title="Faturas" subtitle="Cobranças emitidas pela sua consultoria e baixas já registradas.">
       {loading ? <AccountLoader label="Carregando suas faturas…" /> : null}
       <AccountMessage kind="error">{error}</AccountMessage>
+      <AccountMessage kind="success">{notice}</AccountMessage>
+      {error && !loading ? <AccountButton label="Atualizar faturas" secondary disabled={saving} onPress={retryList} /> : null}
       {!loading && invoices.length === 0 && !error ? <AccountPanel title="Nenhuma fatura">
         <Text style={accountStyles.muted}>Quando a consultoria emitir uma fatura para o seu vínculo, ela aparecerá aqui.</Text>
       </AccountPanel> : null}
@@ -373,8 +448,15 @@ function StudentInvoicesContent({ userId }: { userId?: string }) {
           <Text style={styles.studentInvoiceAmount}>{formatBrl(invoice.amount_cents)}</Text>
           <Text style={accountStyles.body}>Vencimento: {dateLabel(invoice.due_date)}</Text>
           <Text style={accountStyles.body}>Situação: {statusLabel(invoice, profile?.timezone ?? 'America/Sao_Paulo')}</Text>
+          <Text style={accountStyles.muted}>Emitida em {dateLabel(invoice.issued_at.slice(0, 10))}.</Text>
           {invoice.paid_at ? <Text style={accountStyles.muted}>Baixa registrada em {new Date(invoice.paid_at).toLocaleDateString('pt-BR')}.</Text> : null}
-          <Text style={accountStyles.muted}>A confirmação de pagamento é registrada pela consultoria. Comprovante não disponível para esta fatura.</Text>
+          {invoice.cancelled_at ? <Text style={accountStyles.muted}>Cancelada em {new Date(invoice.cancelled_at).toLocaleDateString('pt-BR')}.</Text> : null}
+          <Text style={accountStyles.muted}>Anexar um comprovante não altera o valor nem a situação da fatura.</Text>
+          {proofs.filter((proof) => proof.invoice_id === invoice.id).map((proof) => <AccountButton key={proof.id} label={`Abrir comprovante · ${proof.file_name}`} secondary disabled={saving} onPress={() => void openProof(proof)} />)}
+          {invoice.status !== 'cancelled' ? pendingProof?.invoiceId === invoice.id
+            ? <AccountButton label={saving ? 'Enviando…' : 'Tentar envio novamente'} secondary disabled={saving} onPress={() => void sendProof(pendingProof)} />
+            : <View style={styles.actions}><AccountButton label={saving ? 'Aguarde…' : 'Anexar PDF ou imagem'} disabled={saving} onPress={() => void pickProof(invoice, false)} /><AccountButton label={saving ? 'Aguarde…' : 'Escolher foto'} secondary disabled={saving} onPress={() => void pickProof(invoice, true)} /></View>
+            : <Text style={accountStyles.muted}>Uma fatura cancelada não aceita novos anexos.</Text>}
         </AccountPanel>
       ))}
       {!loading ? <AccountButton label="Atualizar faturas" secondary onPress={() => { setLoading(true); setError(''); void reload().catch((loadError: unknown) => setError(errorMessage(loadError))).finally(() => setLoading(false)); }} /> : null}

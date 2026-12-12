@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { Image, Pressable, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 
 import { getCoachWorkspaceId } from '@/features/coach/student-service';
 import { listCoachTrainingFeedback } from '@/features/training/training-history-service';
 import { getSupabaseClient } from '@/lib/supabase';
 import { useAuth } from '@/features/auth/auth-context';
 
-import { listInvoices } from './account-service';
+import { listInvoices, loadMyAvatarUrl, loadMyProfile } from './account-service';
 import { AccountAction, AccountButton, AccountLoader, AccountMessage, AccountPage, AccountPanel, accountStyles } from './account-ui';
 
 function errorText(error: unknown) {
@@ -161,22 +161,33 @@ export function StudentHomeScreen() {
 }
 
 export function StudentProfileScreen() {
+  const { session } = useAuth();
+  return <StudentProfileContent key={session?.user.id ?? 'signed-out'} />;
+}
+
+function StudentProfileContent() {
   const { session, signOut } = useAuth();
   const [name, setName] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [signingOut, setSigningOut] = useState(false);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
+    setLoading(true);
+    setError('');
     const client = getSupabaseClient();
     if (!client || !session?.user.id) { setLoading(false); return () => { active = false; }; }
-    void import('./account-service').then(({ loadMyProfile }) => loadMyProfile(client, session.user.id))
-      .then((profile) => { if (active) setName(profile.full_name ?? ''); })
+    void loadMyProfile(client, session.user.id)
+      .then(async (profile) => {
+        const signedUrl = await loadMyAvatarUrl(client, profile.avatar_path);
+        if (active) { setName(profile.full_name ?? ''); setAvatarUrl(signedUrl); }
+      })
       .catch((loadError: unknown) => { if (active) setError(errorText(loadError)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [session?.user.id]);
+  }, [session?.user.id]));
 
   async function exit() {
     setSigningOut(true);
@@ -190,6 +201,7 @@ export function StudentProfileScreen() {
     <AccountPage title="Perfil" subtitle="Seus dados e os serviços da consultoria vinculada à sua conta.">
       <AccountMessage kind="error">{error}</AccountMessage>
       <AccountPanel title={loading ? 'Carregando perfil…' : name || 'Dados pessoais'}>
+        {avatarUrl ? <Image accessibilityLabel="Foto do perfil" source={{ uri: avatarUrl }} style={{ width: 64, height: 64, borderRadius: 32 }} /> : <View accessibilityLabel="Imagem padrão do perfil" style={{ width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFEAF4' }}><Text style={accountStyles.strong}>{name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'A'}</Text></View>}
         <Text style={accountStyles.muted}>{session?.user.email ?? ''}</Text>
         <AccountAction label="Dados pessoais e configurações" detail="Nome, telefone, e-mail, senha e avisos" onPress={() => router.push('/student-settings')} />
         <AccountAction label="Faturas" detail="Consultar cobranças e baixas registradas" onPress={() => router.push('/student-invoices')} />

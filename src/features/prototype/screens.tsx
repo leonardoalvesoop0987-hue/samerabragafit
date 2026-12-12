@@ -2,6 +2,7 @@ import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -130,6 +131,12 @@ export function WelcomeScreen() {
         </Surface>
         <Text style={styles.demoDisclosure}>As duas áreas de demonstração usam dados fictícios.</Text>
         <Action href="/login" label="Entrar com e-mail" secondary fullWidth />
+        {Platform.OS === 'web' && (
+          <Surface style={[styles.roleCard, compact && styles.roleCardCompact]}>
+            <Text style={styles.cardTitle}>Instale no iPhone</Text>
+            <Text style={styles.bodySmall}>No Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”.</Text>
+          </Surface>
+        )}
       </View>
     </Screen>
   );
@@ -246,12 +253,32 @@ export function StudentProgressScreen() {
 }
 
 export function StudentProfileScreen() {
+  const [selectedItem, setSelectedItem] = useState<string | null>(null);
+  const items = [
+    { label: 'Dados pessoais', detail: 'Edite seu nome, telefone, e-mail, senha e preferências da conta.' },
+    { label: 'Avaliações', detail: 'Responda solicitações da consultoria e consulte os pareceres liberados.' },
+    { label: 'Arquivos', detail: 'Envie e consulte documentos privados associados à sua conta.' },
+    { label: 'Faturas', detail: 'Consulte cobranças, vencimentos e pagamentos registrados pela consultoria.' },
+  ];
+  if (selectedItem) {
+    const item = items.find(({ label }) => label === selectedItem);
+    return <Screen>
+      <DemoLabel />
+      <Header name={selectedItem} subtitle="Área da conta" />
+      <Surface style={styles.infoSurface}><Text style={styles.bodySmall}>{item?.detail}</Text></Surface>
+      <Action href="/login" label="Entrar na minha conta" />
+      <Pressable accessibilityRole="button" onPress={() => setSelectedItem(null)} style={({ pressed }) => [styles.action, styles.actionSecondary, styles.actionPrimary, pressed && styles.pressed]}>
+        <Text style={[styles.actionText, styles.actionSecondaryText]}>Voltar ao Perfil</Text>
+      </Pressable>
+    </Screen>;
+  }
   return (
     <Screen>
       <DemoLabel />
       <Header name="Seu perfil" subtitle="Conta de demonstração" />
       <Surface style={styles.profileCard}><View style={styles.largeAvatar}><Text style={styles.largeAvatarText}>MC</Text></View><Text style={styles.cardTitle}>Marina Costa</Text><Text style={styles.bodySmall}>Aluna desde outubro de 2026</Text></Surface>
-      {['Dados pessoais', 'Avaliações', 'Arquivos', 'Faturas', 'Falar com a Sâmera'].map((item) => <Surface key={item} style={styles.menuRow}><Text style={styles.cardTitle}>{item}</Text></Surface>)}
+      {items.map(({ label }) => <Pressable key={label} accessibilityRole="button" onPress={() => setSelectedItem(label)} style={styles.profileMenuPressable}><Surface style={styles.menuRow}><Text style={styles.cardTitle}>{label}</Text><Text style={styles.bodySmall}>Ver informações</Text></Surface></Pressable>)}
+      <Pressable accessibilityRole="button" onPress={() => router.push('/help')} style={styles.profileMenuPressable}><Surface style={styles.menuRow}><Text style={styles.cardTitle}>Falar com a Sâmera</Text><Text style={styles.bodySmall}>Abrir ajuda e canais liberados</Text></Surface></Pressable>
       <Action href="/" label="Sair da demonstração" secondary />
     </Screen>
   );
@@ -490,6 +517,7 @@ const styles = StyleSheet.create({
   largeAvatar: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.brandGray, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   largeAvatarText: { color: colors.ink, fontSize: 21, fontWeight: '700' },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
+  profileMenuPressable: { width: '100%' },
   menuChevron: { color: colors.muted, fontSize: 24 },
   coachMetrics: { flexDirection: 'row', gap: spacing.md },
   metricCard: { flex: 1, gap: 3 },

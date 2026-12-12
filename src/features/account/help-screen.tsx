@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Share, Text } from 'react-native';
+import { Linking, Text } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
 
 import { useAuth } from '@/features/auth/auth-context';
@@ -26,18 +27,21 @@ function HelpContent({ userId, area, hasSession }: { userId?: string; area: Acco
 
   const reload = useCallback(async () => {
     const client = getSupabaseClient();
-    if (!client) { setProfile(null); return; }
+    if (!client) { setProfile(null); throw new Error('Este ambiente ainda não está conectado ao serviço de ajuda.'); }
     if (userId && area === 'coach') {
       const workspace = await loadCoachWorkspaceProfile(client, userId);
       setProfile(workspace);
+      setError('');
       return;
     }
     if (userId && area === 'student') {
       const workspace = await loadStudentWorkspaceProfile(client, userId);
       setProfile(workspace);
+      setError('');
       return;
     }
     setProfile(await loadPublicHelpProfile(client));
+    setError('');
   }, [area, userId]);
 
   useEffect(() => {
@@ -52,20 +56,19 @@ function HelpContent({ userId, area, hasSession }: { userId?: string; area: Acco
     if (!digits) return;
     const url = `https://wa.me/${digits}?text=${encodeURIComponent('Olá, preciso de ajuda com o app.')}`;
     try { await Linking.openURL(url); setNotice('O canal de atendimento foi aberto.'); }
-    catch { setError('Não foi possível abrir o WhatsApp. Use “Compartilhar contato” para copiar o número.'); }
+    catch { setError('Não foi possível abrir o WhatsApp. Copie o número e abra o aplicativo manualmente.'); }
   }
 
   async function openEmail() {
     if (!profile?.support_email) return;
     try { await Linking.openURL(`mailto:${profile.support_email}`); setNotice('Seu aplicativo de e-mail foi aberto.'); }
-    catch { setError('Não foi possível abrir um aplicativo de e-mail. Compartilhe o endereço para copiá-lo.'); }
+    catch { setError('Não foi possível abrir um aplicativo de e-mail. Copie o endereço e abra seu e-mail manualmente.'); }
   }
 
-  async function shareContact() {
-    const contact = profile?.support_whatsapp || profile?.support_email;
+  async function copyContact(contact: string) {
     if (!contact) return;
-    try { await Share.share({ message: `Contato da consultoria: ${contact}` }); }
-    catch { setError('Não foi possível abrir as opções para compartilhar o contato.'); }
+    try { await Clipboard.setStringAsync(contact); setNotice('Contato copiado.'); }
+    catch { setError('Não foi possível copiar o contato. Selecione e copie o texto exibido.'); }
   }
 
   return (
@@ -73,17 +76,17 @@ function HelpContent({ userId, area, hasSession }: { userId?: string; area: Acco
       {loading ? <AccountLoader label="Carregando contatos…" /> : null}
       <AccountMessage kind="error">{error}</AccountMessage>
       <AccountMessage kind="success">{notice}</AccountMessage>
+      {error ? <AccountButton label="Tentar carregar contatos novamente" secondary onPress={() => { setLoading(true); setError(''); void reload().catch((loadError: unknown) => setError(errorMessage(loadError))).finally(() => setLoading(false)); }} /> : null}
       {profile?.presentation ? <AccountPanel title="Sobre a consultoria"><Text style={accountStyles.body}>{profile.presentation}</Text></AccountPanel> : null}
       {profile?.support_whatsapp || profile?.support_email ? (
         <AccountPanel title="Falar com a consultoria">
-          {profile.support_whatsapp ? <AccountAction label="Abrir WhatsApp" detail={profile.support_whatsapp} onPress={() => void openWhatsApp()} /> : null}
-          {profile.support_email ? <AccountAction label="Enviar e-mail" detail={profile.support_email} onPress={() => void openEmail()} /> : null}
-          <AccountButton label="Compartilhar ou copiar contato" secondary onPress={() => void shareContact()} />
+          {profile.support_whatsapp ? <><AccountAction label="Abrir WhatsApp" detail={profile.support_whatsapp} onPress={() => void openWhatsApp()} /><AccountButton label="Copiar número do WhatsApp" secondary onPress={() => void copyContact(profile.support_whatsapp!)} /></> : null}
+          {profile.support_email ? <><AccountAction label="Enviar e-mail" detail={profile.support_email} onPress={() => void openEmail()} /><AccountButton label="Copiar endereço de e-mail" secondary onPress={() => void copyContact(profile.support_email!)} /></> : null}
         </AccountPanel>
       ) : (
         <AccountPanel title="Contato">
-          <Text style={accountStyles.muted}>{loading ? 'Buscando os canais configurados.' : 'O contato ainda não foi liberado para esta tela. Se você já tem conta, entre para ver o canal da sua consultoria.'}</Text>
-          {profile && !profile.public_contact_enabled && !hasSession ? <Text style={accountStyles.muted}>A consultoria ainda não publicou um telefone ou e-mail de suporte.</Text> : null}
+          <Text style={accountStyles.muted}>{loading ? 'Buscando os canais configurados.' : error ? 'Não foi possível consultar os contatos. Tente carregar novamente.' : hasSession && area === 'student' && !profile ? 'Não foi encontrado um vínculo ativo de aluno para esta conta.' : hasSession ? 'A consultoria ainda não cadastrou um canal de atendimento.' : 'Não há contato público disponível. Se você é aluno, entre na sua conta para consultar o canal da consultoria.'}</Text>
+          {profile && !profile.support_whatsapp && !profile.support_email ? <Text style={accountStyles.muted}>O contato está habilitado para esta conta, mas nenhum número ou e-mail foi cadastrado.</Text> : null}
         </AccountPanel>
       )}
       <AccountPanel title="Acesso e recuperação">

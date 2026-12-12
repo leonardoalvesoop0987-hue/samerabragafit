@@ -22,10 +22,11 @@ import {
 } from './training-session-offline';
 import { openTrainingSessionStorage } from './training-session-sqlite';
 
-export function TrainingSessionRunner({ userId, routine, client }: {
+export function TrainingSessionRunner({ userId, routine, client, offline }: {
   userId: string;
-  routine: StudentTrainingRoutine;
+  routine: StudentTrainingRoutine | null;
   client: SupabaseClient | null;
+  offline: boolean;
 }) {
   const [storage, setStorage] = useState<TrainingSessionStorage | null>(null);
   const [draft, setDraft] = useState<TrainingSessionDraft | null>(null);
@@ -93,7 +94,7 @@ export function TrainingSessionRunner({ userId, routine, client }: {
   }
 
   async function start() {
-    if (!storage) return;
+    if (!storage || !routine) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -164,7 +165,7 @@ export function TrainingSessionRunner({ userId, routine, client }: {
       setPendingCount(queue.length);
       setConflictSessionId(queue.find((entry) => entry.status === 'conflict')?.sessionId ?? null);
       setNotice('Treino salvo neste aparelho. A sincronização pode continuar quando a rede voltar.');
-      if (client) await syncNow();
+      if (client && !offline) await syncNow();
     } catch (finishError) {
       setError(finishError instanceof Error ? finishError.message : 'Não foi possível concluir o treino.');
     } finally {
@@ -173,6 +174,10 @@ export function TrainingSessionRunner({ userId, routine, client }: {
   }
 
   async function syncNow() {
+    if (offline) {
+      setNotice('A sessão está guardada neste aparelho e será enviada quando a rede voltar.');
+      return;
+    }
     if (!storage || !client) {
       setNotice('A sessão está guardada no aparelho e será enviada quando houver conexão.');
       return;
@@ -227,11 +232,12 @@ export function TrainingSessionRunner({ userId, routine, client }: {
     return (
       <View style={styles.card}>
         <Text style={styles.title}>{draft?.status === 'synced' ? 'Treino enviado' : 'Executar treino'}</Text>
+        {!routine ? <Text style={styles.body}>Este aparelho não tem um treino publicado salvo para iniciar offline.</Text> : null}
         {draft?.status === 'synced' ? <Text style={styles.body}>Seu resultado e feedback foram sincronizados.</Text> : null}
         {pendingCount > 0 ? <Text style={styles.body}>{pendingCount} sessão(ões) aguardando rede ou revisão.</Text> : null}
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void start()} style={styles.primary}>
+        {routine ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void start()} style={styles.primary}>
           <Text style={styles.primaryText}>{busy ? 'Preparando…' : 'Iniciar treino offline'}</Text>
-        </Pressable>
+        </Pressable> : null}
         {pendingCount > 0 ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void syncNow()} style={styles.secondary}><Text style={styles.secondaryText}>Sincronizar sessões</Text></Pressable> : null}
         {notice ? <Text accessibilityRole="status" style={styles.notice}>{notice}</Text> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -268,7 +274,7 @@ export function TrainingSessionRunner({ userId, routine, client }: {
       </Pressable>
 
       {draft.sets.map((set) => {
-        const item = set.setNumber === 1 && draft.routineVersionId === routine.versionId
+        const item = routine && set.setNumber === 1 && draft.routineVersionId === routine.versionId
           ? routine.items.find(({ id }) => id === set.routineItemId)
           : undefined;
         return (

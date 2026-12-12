@@ -8,6 +8,7 @@ import { colors, spacing } from '@/constants/theme';
 import { resolveAccountArea } from '@/features/auth/account-area';
 import { useAuth } from '@/features/auth/auth-context';
 import { getCoachMfaState } from '@/features/auth/coach-mfa';
+import { safeEmailCallbackPath } from '@/features/auth/return-path';
 import { getSupabaseClient } from '@/lib/supabase';
 
 export default function AuthCallback() {
@@ -124,6 +125,8 @@ export default function AuthCallback() {
         return;
       }
 
+      const safeNext = safeEmailCallbackPath(next);
+
       const { data: { user }, error: userError } = await client.auth.getUser();
       if (userError || !user) {
         setMessage('Não foi possível confirmar a conta. Volte ao acesso e tente novamente.');
@@ -136,9 +139,10 @@ export default function AuthCallback() {
         if (area === 'coach') {
           const mfaState = await getCoachMfaState(client);
           if (!active) return;
-          router.replace(mfaState === 'ready' ? '/(coach)' : mfaState === 'setup-required' ? '/mfa-enroll' : '/mfa-challenge');
+          if (mfaState === 'ready') router.replace(safeNext ?? '/(coach)');
+          else router.replace({ pathname: mfaState === 'setup-required' ? '/mfa-enroll' : '/mfa-challenge', params: safeNext ? { next: safeNext } : {} });
         }
-        else if (area === 'student') router.replace('/(student)');
+        else if (area === 'student') router.replace(safeNext ?? '/(student)');
         else setMessage('A conta ainda não tem vínculo ativo com a consultoria.');
       } catch {
         setMessage('Não foi possível confirmar o vínculo. Confira a rede e tente novamente.');
