@@ -1,5 +1,3 @@
-import { sendNotification, setVapidDetails } from 'web-push';
-
 import { isAllowedPushPath, pushPathForNotificationRoute } from '../../src/lib/push-routes';
 import { constantTimeEqual, createAdminClient, jsonResponse, requiredSetting, serverConfigurationReady } from './server';
 
@@ -50,6 +48,7 @@ export default {
     const subject = requiredSetting('VAPID_SUBJECT');
     if (!publicKey || !privateKey || !subject) return jsonResponse({ error: 'push_not_configured' }, 503);
 
+    const { sendNotification, setVapidDetails } = await import('web-push');
     const client = createAdminClient();
     setVapidDetails(subject, publicKey, privateKey);
     const { data, error } = await client.rpc('claim_push_deliveries', { batch_size: 10 });
