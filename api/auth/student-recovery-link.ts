@@ -41,9 +41,11 @@ export default {
 
       const redirect = new URL('/auth/callback', appUrl);
       redirect.searchParams.set('next', '/reset-password');
-      const link = await admin.auth.admin.generateLink({ type: 'recovery', email: target.user.email, options: { redirectTo: redirect.toString() } });
-      if (link.error || !link.data.properties?.action_link) return jsonResponse({ error: 'recovery_unavailable' }, 503);
-      return jsonResponse({ link: link.data.properties.action_link });
+      const link = await admin.auth.admin.generateLink({ type: 'recovery', email: target.user.email });
+      if (link.error || !link.data.properties?.hashed_token) return jsonResponse({ error: 'recovery_unavailable' }, 503);
+      redirect.searchParams.set('type', 'recovery');
+      redirect.searchParams.set('token_hash', link.data.properties.hashed_token);
+      return jsonResponse({ link: redirect.toString() });
     } catch {
       return jsonResponse({ error: 'service_unavailable' }, 503);
     }

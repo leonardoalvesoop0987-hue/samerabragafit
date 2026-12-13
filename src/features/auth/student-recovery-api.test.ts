@@ -35,7 +35,7 @@ function database(isOwner: boolean, linked: boolean) {
       .mockResolvedValueOnce({ data: isOwner ? { id: 'workspace-id' } : null, error: null })
       .mockResolvedValueOnce({ data: linked ? { profile_id: 'student-profile' } : null, error: null }),
   };
-  const generateLink = jest.fn(async (_parameters: object) => ({ data: { properties: { action_link: 'https://samera.example.test/test-link' } }, error: null }));
+  const generateLink = jest.fn(async (_parameters: object) => ({ data: { properties: { hashed_token: 'test-token-hash' } }, error: null }));
   const getUserById = jest.fn(async (_id: string) => ({ data: { user: { email: 'aluna@example.test' } }, error: null }));
   jest.mocked(createAdminClient).mockReturnValue({ from: jest.fn(() => query), auth: { admin: { generateLink, getUserById } } } as never);
   return { query, generateLink, getUserById };
@@ -66,6 +66,6 @@ it('returns a recovery link to the owner without initiating an email', async () 
   expect(getUserById).toHaveBeenCalledWith('student-profile');
   expect(generateLink).toHaveBeenCalledWith({
     type: 'recovery', email: 'aluna@example.test',
-    options: { redirectTo: 'https://samera.example.test/auth/callback?next=%2Freset-password' },
   });
+  expect(await response.json()).toEqual({ link: 'https://samera.example.test/auth/callback?next=%2Freset-password&type=recovery&token_hash=test-token-hash' });
 });
