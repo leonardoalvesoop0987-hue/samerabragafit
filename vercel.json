@@ -9,12 +9,6 @@
       "maxDuration": 60
     }
   },
-  "crons": [
-    {
-      "path": "/api/push/dispatch",
-      "schedule": "* * * * *"
-    }
-  ],
   "headers": [
     {
       "source": "/(.*)",

@@ -144,3 +144,8 @@ Iniciar Docker e executar `npx --yes supabase@^3.5.0 start` e `test db`; corrigi
 - O catálogo mantém os GIFs do app e os links para YouTube, Shorts ou MP4 já hospedado. O contato oficial será configurado no workspace da titular após o acesso ao Auth Admin. E-mail e telefone da titular ficam fora do código versionado.
 - TypeScript, lint com zero erros, 46 testes Jest e exportação web passaram. O HTML exportado contém a página de recuperação assistida. O navegador local não abriu dentro do prazo da ferramenta, e os percursos autenticados ainda precisam de teste no destino hospedado.
 - A equipe Vercel está no Hobby. A publicação na Vercel aguarda a decisão pelo plano aplicável à consultoria e ao cron por minuto. O PR permanece em rascunho e a validação física no iPhone foi adiada para depois da publicação a pedido do usuário.
+
+## Ajuste do agendamento de Web Push
+
+- Removido o cron por minuto de `vercel.json`. O endpoint autenticado e a fila continuam no projeto. O Supabase Cron fica responsável por chamar o endpoint a cada cinco minutos depois da liberação do domínio e da configuração da chave administrativa. A entrega push continua pendente dessa ativação. A caixa de Avisos funciona de forma independente.
+- O ajuste resolve o limite técnico de agendamento para homologação no Hobby. O plano de hospedagem da produção precisa ser compatível com o uso comercial da consultoria.
