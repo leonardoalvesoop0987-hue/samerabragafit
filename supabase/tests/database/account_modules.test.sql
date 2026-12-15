@@ -1,6 +1,6 @@
 begin;
 
-select plan(48);
+select plan(66);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -77,6 +77,17 @@ select is((public.issue_invoice(
 select is((public.mark_invoice_paid(current_setting('test.invoice')::uuid)).status, 'paid', 'baixa manual altera o status da fatura');
 select is((public.mark_invoice_paid(current_setting('test.invoice')::uuid)).status, 'paid', 'repetir a baixa mantém o status sem falha');
 select is((select count(*)::integer from public.invoice_events where invoice_id = current_setting('test.invoice')::uuid), 2, 'histórico registra emissão e uma única baixa');
+select set_config('test.cancelled_invoice', (public.issue_invoice(
+  '5b000000-0000-0000-0000-000000000002', 'Sessão avulsa', 5000, '2027-02-05',
+  '5c000000-0000-0000-0000-000000000002', null
+)).id::text, true);
+select is((public.cancel_invoice(current_setting('test.cancelled_invoice')::uuid)).status, 'cancelled', 'segunda fatura pode ser cancelada');
+select throws_ok(
+  $$select public.cancel_invoice(current_setting('test.invoice')::uuid)$$,
+  '22023', 'Only open invoices can be cancelled', 'fatura paga não pode ser cancelada'
+);
+select is((public.archive_billing_plan(current_setting('test.plan')::uuid)).active, false, 'arquivar plano preserva a fatura emitida');
+select is((select billing_plan_id::text from public.invoices where id = current_setting('test.invoice')::uuid), current_setting('test.plan'), 'fatura preserva o vínculo com plano arquivado');
 select set_config('request.jwt.claim.aal', 'aal1', true);
 select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner-modules@example.test","aal":"aal1"}', true);
 select throws_ok(
@@ -85,6 +96,18 @@ select throws_ok(
 );
 select set_config('request.jwt.claim.aal', 'aal2', true);
 select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner-modules@example.test","aal":"aal2"}', true);
+
+select set_config('test.invite', public.create_staff_invite(
+  '5a000000-0000-0000-0000-000000000001', 'reissue@example.test', 'assistant', array['workspace.read', 'team.read'], repeat('b', 64)
+)::text, true);
+select is((public.reissue_staff_invite(current_setting('test.invite')::uuid, repeat('c', 64)) is not null), true, 'titular reemite convite pendente com token novo');
+select is((select count(*)::integer from public.staff_invites where workspace_id = '5a000000-0000-0000-0000-000000000001' and email = 'reissue@example.test' and revoked_at is not null), 1, 'reemissão invalida o convite anterior');
+reset role;
+select is((select count(*)::integer from public.staff_invites where workspace_id = '5a000000-0000-0000-0000-000000000001' and email = 'reissue@example.test' and token_hash = encode(extensions.digest(repeat('c', 64), 'sha256'), 'hex')), 1, 'token novo é gravado apenas como hash');
+set local role authenticated;
+select set_config('test.reissued_invite', (select id::text from public.staff_invites where email = 'reissue@example.test' and revoked_at is null), true);
+select is(public.revoke_staff_invite(current_setting('test.reissued_invite')::uuid), true, 'titular revoga convite pendente');
+select is((select revoked_at is not null from public.staff_invites where id = current_setting('test.reissued_invite')::uuid), true, 'revogação fica registrada no convite');
 
 select set_config('test.template', (public.publish_assessment_template(
   '5a000000-0000-0000-0000-000000000001', 'Avaliação inicial',
@@ -97,6 +120,13 @@ select set_config('test.assessment', (public.request_student_assessment(
 select is((public.request_student_assessment(
   '5b000000-0000-0000-0000-000000000001', current_setting('test.template')::uuid
 )).id::text, current_setting('test.assessment'), 'repetir a solicitação não cria outra avaliação aberta');
+select set_config('test.template_v2', (public.publish_assessment_template(
+  '5a000000-0000-0000-0000-000000000001', 'Avaliação inicial',
+  '[{"key":"weight_kg","label":"Peso em kg","required":true},{"key":"sleep","label":"Horas de sono","required":false}]'::jsonb
+)).id::text, true);
+select is((select version from public.assessment_templates where id = current_setting('test.template_v2')::uuid), 2, 'editar e publicar cria uma nova versão do modelo');
+select is((select template_version from public.student_assessments where id = current_setting('test.assessment')::uuid), 1, 'solicitação antiga preserva perguntas e versão v1');
+select is((public.request_student_assessment('5b000000-0000-0000-0000-000000000002', current_setting('test.template_v2')::uuid)).template_version, 2, 'nova solicitação usa o modelo v2');
 
 select set_config('request.jwt.claim.sub', '59000000-0000-0000-0000-000000000002', true);
 select set_config('request.jwt.claim.email', 'student-a@example.test', true);
@@ -160,7 +190,7 @@ select throws_ok(
   '42501', 'File upload permission not found', 'aluna não envia arquivos para a ficha de outra conta'
 );
 select throws_ok(
-  $$select public.mark_workspace_file_deleted(current_setting('test.file')::uuid)$$,
+  $$select public.begin_workspace_file_delete(current_setting('test.file')::uuid)$$,
   '42501', 'File or delete permission not found', 'aluna não remove arquivo de outra conta'
 );
 select throws_ok(
@@ -172,6 +202,35 @@ select throws_ok(
   '22023', 'Avatar path is invalid or missing', 'aluna não define caminho de avatar de outra conta'
 );
 
+select set_config('request.jwt.claim.sub', '59000000-0000-0000-0000-000000000001', true);
+select set_config('request.jwt.claim.email', 'owner-modules@example.test', true);
+select set_config('request.jwt.claim.aal', 'aal2', true);
+select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner-modules@example.test","aal":"aal2"}', true);
+select is((public.begin_workspace_file_delete(current_setting('test.file')::uuid)).id::text, current_setting('test.file'), 'proprietária inicia remoção retomável');
+select ok((select deletion_started_at is not null from public.workspace_files where id = current_setting('test.file')::uuid), 'arquivo fica oculto enquanto a remoção aguarda o Storage');
+select is(public.complete_workspace_file_delete(current_setting('test.file')::uuid), true, 'conclusão confirma remoção quando o objeto já sumiu');
+reset role;
+select ok(
+  (select deleted_at is not null from public.workspace_files where id = current_setting('test.file')::uuid)
+  and exists (
+    select 1 from public.audit_events
+    where entity_id = current_setting('test.file')::uuid and action = 'workspace_file.deleted'
+  ),
+  'conclusão arquiva metadados e deixa trilha'
+);
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '59000000-0000-0000-0000-000000000003', true);
+select set_config('request.jwt.claim.email', 'student-b@example.test', true);
+select set_config('request.jwt.claim.aal', 'aal1', true);
+select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000003","role":"authenticated","email":"student-b@example.test","aal":"aal1"}', true);
+select throws_ok(
+  $$select public.begin_workspace_file_delete(current_setting('test.file')::uuid)$$,
+  '42501', 'File or delete permission not found', 'aluna B não consulta metadados pela RPC de remoção já concluída'
+);
+select throws_ok(
+  $$select public.complete_workspace_file_delete(current_setting('test.file')::uuid)$$,
+  '42501', 'File or delete permission not found', 'aluna B não consulta estado pela RPC de conclusão'
+);
 select set_config('request.jwt.claim.sub', '59000000-0000-0000-0000-000000000001', true);
 select set_config('request.jwt.claim.email', 'owner-modules@example.test', true);
 select set_config('request.jwt.claim.aal', 'aal2', true);

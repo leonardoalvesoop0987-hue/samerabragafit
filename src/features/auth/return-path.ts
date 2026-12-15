@@ -5,6 +5,10 @@ const postLoginRoutes = {
   '/student-invoices': ['student'],
   '/assessments': ['coach', 'student'],
   '/files': ['coach', 'student'],
+  '/notifications': ['coach', 'student'],
+  '/finance': ['coach'],
+  '/team': ['coach'],
+  '/coach-settings': ['coach'],
 } satisfies Record<string, readonly AccountArea[]>;
 
 const callbackRoutes = new Set(['/student-settings', '/student-invoices', '/assessments', '/files']);

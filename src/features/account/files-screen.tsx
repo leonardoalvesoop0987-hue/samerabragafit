@@ -1,9 +1,9 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Linking from 'expo-linking';
-import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Platform, Text, View } from 'react-native';
 
 import { useAuth } from '@/features/auth/auth-context';
 import { createInviteRequestId, getCoachWorkspaceId } from '@/features/coach/student-service';
@@ -12,13 +12,12 @@ import { getSupabaseClient } from '@/lib/supabase';
 import { AccountButton, AccountLoader, AccountMessage, AccountPage, AccountPanel, accountStyles } from './account-ui';
 import { createPrivateFileUrl, uploadPrivateFile, type PrivateFileAsset, type PrivateFileUpload } from './private-files-service';
 
-const bucket = 'private-student-files';
 type Student = { id: string; full_name: string };
 type WorkspaceFile = {
   id: string; workspace_id: string; student_id: string; uploaded_by: string;
   category: 'document' | 'assessment_attachment' | 'progress_photo';
   file_name: string; mime_type: string; byte_size: number; object_path: string;
-  created_at: string; deleted_at: string | null; invoice_id: string | null; upload_status: 'pending' | 'ready';
+  created_at: string; deleted_at: string | null; deletion_started_at: string | null; invoice_id: string | null; upload_status: 'pending' | 'ready';
   students?: { full_name: string } | { full_name: string }[] | null;
 };
 
@@ -38,35 +37,42 @@ function FilesContent({ userId, isCoach }: { userId?: string; isCoach: boolean }
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [canReadFiles, setCanReadFiles] = useState(false);
   const [canManageFiles, setCanManageFiles] = useState(false);
+  const [canSelectStudents, setCanSelectStudents] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pendingUpload, setPendingUpload] = useState<PrivateFileUpload | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState('');
 
   const reload = useCallback(async () => {
     const client = getSupabaseClient();
     if (!client || !userId) throw new Error('Entre na sua conta para consultar arquivos.');
     if (isCoach) {
       const workspace = await getCoachWorkspaceId(client, userId);
-      const [readPermission, managePermission] = await Promise.all([
+      const [readPermission, managePermission, studentPermission] = await Promise.all([
         client.rpc('has_workspace_permission', { target_workspace: workspace, target_permission: 'files.read' }),
         client.rpc('has_workspace_permission', { target_workspace: workspace, target_permission: 'files.manage' }),
+        client.rpc('has_workspace_permission', { target_workspace: workspace, target_permission: 'students.read' }),
       ]);
       if (readPermission.error) throw readPermission.error;
       if (managePermission.error) throw managePermission.error;
+      if (studentPermission.error) throw studentPermission.error;
       const canRead = Boolean(readPermission.data || managePermission.data);
       const canManage = Boolean(managePermission.data);
+      const canReadStudents = Boolean(studentPermission.data);
       setCanReadFiles(canRead);
       setCanManageFiles(canManage);
+      setCanSelectStudents(canReadStudents);
       if (!canRead) { setStudents([]); setFiles([]); throw new Error('Seu papel não permite consultar arquivos desta consultoria.'); }
-      const { data: studentRows, error: studentError } = await client.from('students')
-        .select('id,full_name').eq('workspace_id', workspace).eq('status', 'active').order('full_name');
+      const { data: studentRows, error: studentError } = canReadStudents
+        ? await client.from('students').select('id,full_name').eq('workspace_id', workspace).eq('status', 'active').order('full_name')
+        : { data: [] as Student[], error: null };
       if (studentError) throw studentError;
       setStudents((studentRows ?? []) as Student[]);
-      if (!selectedStudent && studentRows?.[0]) setSelectedStudent(studentRows[0].id);
+      setSelectedStudent((current) => studentRows?.some((student) => student.id === current) ? current : studentRows?.[0]?.id ?? '');
       const { data, error: fileError } = await client.from('workspace_files')
-        .select('id,workspace_id,student_id,uploaded_by,category,file_name,mime_type,byte_size,object_path,created_at,deleted_at,invoice_id,upload_status,students(full_name)')
+        .select('id,workspace_id,student_id,uploaded_by,category,file_name,mime_type,byte_size,object_path,created_at,deleted_at,deletion_started_at,invoice_id,upload_status,students(full_name)')
         .eq('workspace_id', workspace).eq('upload_status', 'ready').is('deleted_at', null).order('created_at', { ascending: false });
       if (fileError) throw fileError;
       setFiles((data ?? []) as unknown as WorkspaceFile[]);
@@ -79,24 +85,24 @@ function FilesContent({ userId, isCoach }: { userId?: string; isCoach: boolean }
       if (!student) { setFiles([]); setError('Esta conta não tem um vínculo ativo de aluno.'); return; }
       setSelectedStudent(student.id);
       const { data, error: fileError } = await client.from('workspace_files')
-        .select('id,workspace_id,student_id,uploaded_by,category,file_name,mime_type,byte_size,object_path,created_at,deleted_at,invoice_id,upload_status')
+        .select('id,workspace_id,student_id,uploaded_by,category,file_name,mime_type,byte_size,object_path,created_at,deleted_at,deletion_started_at,invoice_id,upload_status')
         .eq('student_id', student.id).eq('upload_status', 'ready').is('deleted_at', null).order('created_at', { ascending: false });
       if (fileError) throw fileError;
       setFiles((data ?? []) as WorkspaceFile[]);
     }
     setError('');
-  }, [isCoach, selectedStudent, userId]);
+  }, [isCoach, userId]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
     setLoading(true);
     void reload().catch((loadError: unknown) => { if (active) setError(messageFor(loadError)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [reload]);
+  }, [reload]));
 
   function prepareUpload(asset: PrivateFileAsset, category: WorkspaceFile['category']): PrivateFileUpload {
-    if (!selectedStudent) throw new Error('Escolha o vínculo do aluno antes de enviar o arquivo.');
+    if (!selectedStudent || (isCoach && !canSelectStudents)) throw new Error('Escolha um aluno com acesso de leitura de vínculos antes de enviar o arquivo.');
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(asset.mimeType)) throw new Error('Escolha um PDF, JPG ou PNG.');
     if (!asset.size || asset.size > 15728640) throw new Error('O arquivo precisa ter até 15 MB.');
     return { asset, category, studentId: selectedStudent, requestId: createInviteRequestId() };
@@ -105,7 +111,7 @@ function FilesContent({ userId, isCoach }: { userId?: string; isCoach: boolean }
   async function sendUpload(upload: PrivateFileUpload) {
     const client = getSupabaseClient();
     if (!client || !userId) return;
-    if (isCoach && !canManageFiles) { setError('Sua permissão não libera o envio de arquivos.'); return; }
+    if (isCoach && (!canManageFiles || !canSelectStudents)) { setError('Sua permissão não libera o envio de arquivos ou a seleção de alunos.'); return; }
     setSaving(true); setError(''); setNotice('');
     try {
       await uploadPrivateFile(client, upload);
@@ -172,10 +178,18 @@ function FilesContent({ userId, isCoach }: { userId?: string; isCoach: boolean }
     if (isCoach && !canManageFiles) { setError('Sua permissão não libera a remoção de arquivos.'); return; }
     setSaving(true); setError(''); setNotice('');
     try {
-      const { error: removeError } = await client.storage.from(bucket).remove([file.object_path]);
-      if (removeError) throw removeError;
-      const { error: metadataError } = await client.rpc('mark_workspace_file_deleted', { target_file: file.id });
-      if (metadataError) throw metadataError;
+      const { data, error: sessionError } = await client.auth.getSession();
+      if (sessionError || !data.session) throw new Error('Entre novamente para remover o arquivo.');
+      setPendingDeleteId('');
+      const origin = Platform.OS === 'web' ? '' : process.env.EXPO_PUBLIC_APP_URL || 'https://samera-braga-treinos.vercel.app';
+      const response = await fetch(`${origin}/api/files/remove`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileId: file.id }),
+      });
+      if (response.status === 401) throw new Error('Entre novamente para remover o arquivo.');
+      if (response.status === 403) throw new Error('Sua conta não pode remover este arquivo.');
+      if (!response.ok) throw new Error('Não foi possível concluir a remoção. Tente novamente.');
       setFiles((current) => current.filter((item) => item.id !== file.id));
       setNotice('Arquivo removido e registro atualizado.');
       void reload().catch((loadError: unknown) => setError(`Arquivo removido, mas a lista não atualizou. ${messageFor(loadError)}`));
@@ -193,15 +207,17 @@ function FilesContent({ userId, isCoach }: { userId?: string; isCoach: boolean }
     <AccountMessage kind="error">{error}</AccountMessage><AccountMessage kind="success">{notice}</AccountMessage>
     {error && !loading ? <AccountButton label="Atualizar lista" secondary disabled={saving} onPress={retryList} /> : null}
     <AccountPanel title={isCoach ? 'Selecionar aluno' : 'Meus arquivos'}>
-      {isCoach && students.length === 0 ? <Text style={accountStyles.muted}>Não há alunos ativos para vincular um arquivo.</Text> : null}
+      {isCoach && !canSelectStudents ? <Text style={accountStyles.muted}>A leitura de alunos é necessária para escolher um vínculo de envio.</Text> : null}
+      {isCoach && canSelectStudents && students.length === 0 ? <Text style={accountStyles.muted}>Não há alunos ativos para vincular um arquivo.</Text> : null}
       {isCoach ? <View style={styles.studentList}>{students.map((student) => <AccountButton key={student.id} label={`${selectedStudent === student.id ? 'Selecionado · ' : ''}${student.full_name}`} secondary disabled={saving} onPress={() => { setSelectedStudent(student.id); setPendingUpload(null); }} />)}</View> : null}
       {selectedStudent && (!isCoach || canManageFiles) ? <>
         {pendingUpload ? <AccountButton label={saving ? 'Enviando…' : 'Tentar envio novamente'} secondary disabled={saving} onPress={() => void sendUpload(pendingUpload)} /> : <>
           <AccountButton label={saving ? 'Aguarde…' : 'Selecionar PDF ou imagem'} disabled={saving} onPress={() => void pickDocument()} />
-          {!isCoach ? <AccountButton label={saving ? 'Aguarde…' : 'Escolher foto'} secondary disabled={saving} onPress={() => void pickPhoto()} /> : null}
+          <AccountButton label={saving ? 'Aguarde…' : 'Escolher foto'} secondary disabled={saving} onPress={() => void pickPhoto()} />
         </>}
       </> : null}
       {isCoach && canReadFiles && !canManageFiles ? <Text style={accountStyles.muted}>Seu papel permite consultar arquivos, mas não enviar ou remover.</Text> : null}
+      {isCoach && canManageFiles && !canSelectStudents ? <Text style={accountStyles.muted}>Sua função permite consultar arquivos; a leitura de alunos é necessária para escolher um vínculo antes do envio.</Text> : null}
       <Text style={accountStyles.muted}>Aceitos: PDF, JPG e PNG até 15 MB. Cada link é criado sob demanda e expira após um minuto.</Text>
     </AccountPanel>
     <AccountPanel title="Arquivos disponíveis">
@@ -211,9 +227,16 @@ function FilesContent({ userId, isCoach }: { userId?: string; isCoach: boolean }
           <Text style={accountStyles.strong}>{file.file_name}</Text>
           <Text style={accountStyles.muted}>{file.invoice_id ? 'Comprovante de fatura' : categoryLabel(file.category)}{student?.full_name ? ` · ${student.full_name}` : ''} · {Math.ceil(file.byte_size / 1024)} KB</Text>
           <Text style={accountStyles.muted}>Enviado em {new Date(file.created_at).toLocaleDateString('pt-BR')}</Text>
+          {file.deletion_started_at ? <Text style={accountStyles.muted}>Remoção pendente. Retome a operação para concluir.</Text> : null}
           <View style={styles.actions}>
-            <AccountButton label="Abrir ou salvar arquivo" secondary disabled={saving} onPress={() => void openFile(file)} />
-            {isCoach ? canManageFiles ? <AccountButton label="Remover" secondary disabled={saving} onPress={() => void deleteFile(file)} /> : null : file.uploaded_by === userId ? <AccountButton label="Remover" secondary disabled={saving} onPress={() => void deleteFile(file)} /> : null}
+            {!file.deletion_started_at ? <AccountButton label="Abrir ou salvar arquivo" secondary disabled={saving} onPress={() => void openFile(file)} /> : null}
+            {isCoach ? canManageFiles ? pendingDeleteId === file.id ? <View style={styles.confirmBox}>
+              <Text style={accountStyles.body}>O objeto será removido do armazenamento. Confirme para continuar.</Text>
+              <View style={styles.actions}><AccountButton label="Voltar" secondary disabled={saving} onPress={() => setPendingDeleteId('')} /><AccountButton label={saving ? 'Removendo…' : file.deletion_started_at ? 'Retomar remoção' : 'Confirmar remoção'} disabled={saving} onPress={() => void deleteFile(file)} /></View>
+            </View> : <AccountButton label={file.deletion_started_at ? 'Retomar remoção' : 'Remover'} secondary disabled={saving} onPress={() => file.deletion_started_at ? void deleteFile(file) : setPendingDeleteId(file.id)} /> : null : file.uploaded_by === userId ? pendingDeleteId === file.id ? <View style={styles.confirmBox}>
+              <Text style={accountStyles.body}>O objeto será removido do armazenamento. Confirme para continuar.</Text>
+              <View style={styles.actions}><AccountButton label="Voltar" secondary disabled={saving} onPress={() => setPendingDeleteId('')} /><AccountButton label={saving ? 'Removendo…' : 'Confirmar remoção'} disabled={saving} onPress={() => void deleteFile(file)} /></View>
+            </View> : <AccountButton label={file.deletion_started_at ? 'Retomar remoção' : 'Remover'} secondary disabled={saving} onPress={() => file.deletion_started_at ? void deleteFile(file) : setPendingDeleteId(file.id)} /> : null}
           </View>
         </View>;
       })}
@@ -226,4 +249,5 @@ const styles = {
   studentList: { gap: 8, flexDirection: 'row' as const, flexWrap: 'wrap' as const },
   fileRow: { gap: 6, borderTopWidth: 1, borderTopColor: '#E8E6EA', paddingTop: 12 },
   actions: { gap: 8, flexDirection: 'row' as const, flexWrap: 'wrap' as const },
+  confirmBox: { gap: 8, padding: 12, backgroundColor: '#F5EFFB', borderWidth: 1, borderColor: '#D9C8E9', borderRadius: 12 },
 };

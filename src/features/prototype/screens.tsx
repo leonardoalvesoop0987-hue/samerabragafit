@@ -1,6 +1,6 @@
-import { router, type Href } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -354,12 +354,130 @@ export function CoachLibraryScreen() {
 }
 
 export function CoachMoreScreen() {
+  const params = useLocalSearchParams<{ module?: string | string[] }>();
+  const [focusedModule, setFocusedModule] = useState<string | null>(null);
+  const requestedModule = typeof params.module === 'string' ? params.module : null;
+  const selectedModule = demoMoreModules.find((item) => item.id === requestedModule);
+
+  useEffect(() => {
+    if (params.module !== undefined && !selectedModule) router.replace('/demo/coach/more');
+  }, [params.module, selectedModule]);
+
+  if (selectedModule) return <CoachMoreDetailScreen module={selectedModule} />;
+
   return (
     <Screen>
       <DemoLabel />
       <Header name="Mais" subtitle="Área da Sâmera" />
-      {['Financeiro', 'Avaliações', 'Arquivos', 'Avisos', 'Equipe e permissões', 'Configurações'].map((item, index) => <Surface key={item} style={styles.menuRow}><View style={[styles.menuIndex, index === 0 && styles.menuIndexAccent]}><Text style={styles.menuIndexText}>{index + 1}</Text></View><Text style={styles.taskCopyText}>{item}</Text></Surface>)}
+      {demoMoreModules.map((item, index) => (
+        <Pressable
+          key={item.id}
+          accessibilityRole="button"
+          accessibilityHint={`Abre o exemplo de ${item.label}`}
+          onFocus={() => setFocusedModule(item.id)}
+          onBlur={() => setFocusedModule((current) => current === item.id ? null : current)}
+          onPress={() => router.push({ pathname: '/demo/coach/more', params: { module: item.id } })}
+          style={({ pressed }) => [
+            styles.surface,
+            styles.menuRow,
+            pressed && styles.pressed,
+            focusedModule === item.id && styles.menuRowFocused,
+          ]}>
+          <View style={[styles.menuIndex, index === 0 && styles.menuIndexAccent]}><Text style={styles.menuIndexText}>{index + 1}</Text></View>
+          <Text style={styles.taskCopyText}>{item.label}</Text>
+          <Text style={styles.menuChevron} aria-hidden>›</Text>
+        </Pressable>
+      ))}
       <Action href="/" label="Voltar à escolha de acesso" secondary />
+    </Screen>
+  );
+}
+
+type DemoMoreModule = (typeof demoMoreModules)[number];
+
+const demoMoreModules = [
+  {
+    id: 'finance',
+    label: 'Financeiro',
+    destination: '/finance',
+    summary: 'Consulte planos, faturas e pagamentos em um só lugar.',
+    examples: [
+      { title: 'A receber', detail: 'R$ 480,00 em duas cobranças fictícias.' },
+      { title: 'Próximo vencimento', detail: 'Mensalidade de Marina Costa, em 20 de dezembro.' },
+    ],
+  },
+  {
+    id: 'assessments',
+    label: 'Avaliações',
+    destination: '/assessments',
+    summary: 'Envie questionários, acompanhe respostas e compartilhe um parecer.',
+    examples: [
+      { title: 'Aguardando resposta', detail: 'Avaliação inicial de Marina Costa.' },
+      { title: 'Modelo publicado', detail: 'Avaliação física, versão 2.' },
+    ],
+  },
+  {
+    id: 'files',
+    label: 'Arquivos',
+    destination: '/files',
+    summary: 'Encontre documentos e imagens enviados pela consultoria e pelos alunos.',
+    examples: [
+      { title: 'Ficha de saúde', detail: 'PDF de exemplo, enviado por Marina Costa.' },
+      { title: 'Evolução', detail: 'Imagem fictícia na categoria Progresso.' },
+    ],
+  },
+  {
+    id: 'notifications',
+    label: 'Avisos',
+    destination: '/notifications',
+    summary: 'Veja novidades da conta e escolha quais avisos receber.',
+    examples: [
+      { title: 'Avaliação respondida', detail: 'Marina Costa enviou respostas para revisão.' },
+      { title: 'Preferências', detail: 'Avisos de faturas, avaliações e treinos.' },
+    ],
+  },
+  {
+    id: 'team',
+    label: 'Equipe e permissões',
+    destination: '/team',
+    summary: 'Convide colaboradoras e escolha quais partes da consultoria podem acessar.',
+    examples: [
+      { title: 'Equipe de exemplo', detail: 'Sâmera, titular · Camila, assistente.' },
+      { title: 'Acesso', detail: 'Permissões definidas pela titular da consultoria.' },
+    ],
+  },
+  {
+    id: 'settings',
+    label: 'Configurações',
+    destination: '/coach-settings',
+    summary: 'Atualize a apresentação, os contatos e o fuso da consultoria.',
+    examples: [
+      { title: 'Apresentação', detail: 'Informações mostradas aos alunos vinculados.' },
+      { title: 'Contato e fuso', detail: 'Canais e horário usados pela consultoria.' },
+    ],
+  },
+] as const;
+
+function CoachMoreDetailScreen({ module }: { module: DemoMoreModule }) {
+  const loginHref: Href = { pathname: '/login', params: { returnTo: module.destination } };
+
+  return (
+    <Screen>
+      <DemoLabel />
+      <Header name={module.label} subtitle="Área da Sâmera" />
+      <Text style={styles.demoModuleSummary}>{module.summary}</Text>
+      <SectionTitle>Exemplo deste módulo</SectionTitle>
+      <Surface style={styles.demoModuleExamples}>
+        {module.examples.map((example, index) => (
+          <View key={example.title} style={[styles.demoModuleExampleRow, index < module.examples.length - 1 && styles.routineExerciseDivider]}>
+            <Text style={styles.cardTitle}>{example.title}</Text>
+            <Text style={styles.bodySmall}>{example.detail}</Text>
+          </View>
+        ))}
+      </Surface>
+      <Text style={styles.demoModuleNote}>Este exemplo usa dados fictícios. Entre na sua conta para consultar as informações do seu perfil.</Text>
+      <Action href={loginHref} label="Entrar na minha conta" fullWidth />
+      <Action href="/demo/coach/more" label="Voltar a Mais" secondary fullWidth />
     </Screen>
   );
 }
@@ -517,6 +635,11 @@ const styles = StyleSheet.create({
   largeAvatar: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.brandGray, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   largeAvatarText: { color: colors.ink, fontSize: 21, fontWeight: '700' },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
+  menuRowFocused: { borderColor: colors.purple, borderWidth: 2 },
+  demoModuleSummary: { color: colors.ink, fontSize: 16, lineHeight: 23, marginVertical: spacing.sm },
+  demoModuleExamples: { paddingVertical: spacing.xs },
+  demoModuleExampleRow: { gap: 4, paddingVertical: spacing.md },
+  demoModuleNote: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: spacing.sm },
   profileMenuPressable: { width: '100%' },
   menuChevron: { color: colors.muted, fontSize: 24 },
   coachMetrics: { flexDirection: 'row', gap: spacing.md },

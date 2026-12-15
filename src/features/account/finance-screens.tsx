@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import * as Linking from 'expo-linking';
@@ -31,7 +31,7 @@ import { AccountButton, AccountField, AccountLoader, AccountMessage, AccountPage
 import { createPrivateFileUrl, listInvoiceProofs, uploadPrivateFile, type InvoiceProof, type PrivateFileAsset, type PrivateFileUpload } from './private-files-service';
 
 type StudentOption = { id: string; full_name: string };
-type InvoiceFilter = 'all' | 'open' | 'paid' | 'cancelled';
+type InvoiceFilter = 'all' | 'open' | 'overdue' | 'paid' | 'cancelled';
 type PlanPeriod = BillingPlan['billing_period'];
 
 const periods: Array<{ value: PlanPeriod; label: string }> = [
@@ -78,10 +78,16 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
   const [workspaceId, setWorkspaceId] = useState('');
   const [timezone, setTimezone] = useState('America/Sao_Paulo');
   const [students, setStudents] = useState<StudentOption[]>([]);
+  const [canSelectStudents, setCanSelectStudents] = useState(false);
   const [plans, setPlans] = useState<BillingPlan[]>([]);
   const [invoices, setInvoices] = useState<Array<Invoice & { students: { full_name: string } | null }>>([]);
+  const [proofs, setProofs] = useState<InvoiceProof[]>([]);
   const [selectedStudent, setSelectedStudent] = useState('');
   const [selectedPlan, setSelectedPlan] = useState('');
+  const [studentFilter, setStudentFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [dueFrom, setDueFrom] = useState('');
+  const [dueTo, setDueTo] = useState('');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [dueDate, setDueDate] = useState('');
@@ -96,45 +102,58 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [pendingInvoiceAction, setPendingInvoiceAction] = useState<{ invoiceId: string; action: 'paid' | 'cancelled' } | null>(null);
   const requestId = useRef(createInvoiceRequestId());
 
   const reload = useCallback(async () => {
     const client = getSupabaseClient();
     if (!client || !userId) throw new Error('Conecte sua conta para abrir as finanças.');
     const nextWorkspaceId = await getCoachWorkspaceId(client, userId);
-    const [readPermission, managePermission] = await Promise.all([
+    const [readPermission, managePermission, studentPermission] = await Promise.all([
       client.rpc('has_workspace_permission', { target_workspace: nextWorkspaceId, target_permission: 'billing.read' }),
       client.rpc('has_workspace_permission', { target_workspace: nextWorkspaceId, target_permission: 'billing.manage' }),
+      client.rpc('has_workspace_permission', { target_workspace: nextWorkspaceId, target_permission: 'students.read' }),
     ]);
     if (readPermission.error) throw readPermission.error;
     if (managePermission.error) throw managePermission.error;
+    if (studentPermission.error) throw studentPermission.error;
     const canRead = Boolean(readPermission.data || managePermission.data);
     const canManage = Boolean(managePermission.data);
+    const canReadStudents = Boolean(studentPermission.data);
     setCanReadBilling(canRead);
     setCanManageBilling(canManage);
-    if (!canRead) throw new Error('Seu papel não permite consultar as finanças desta consultoria.');
+    setCanSelectStudents(canReadStudents);
+    if (!canRead) {
+      setStudents([]); setPlans([]); setInvoices([]); setProofs([]);
+      throw new Error('Seu papel não permite consultar as finanças desta consultoria.');
+    }
     const [workspace, studentResult, nextPlans, nextInvoices] = await Promise.all([
       loadCoachWorkspaceProfile(client, userId),
-      client.from('students').select('id,full_name').eq('workspace_id', nextWorkspaceId).eq('status', 'active').order('full_name'),
+      canReadStudents
+        ? client.from('students').select('id,full_name').eq('workspace_id', nextWorkspaceId).eq('status', 'active').order('full_name')
+        : Promise.resolve({ data: [] as StudentOption[], error: null }),
       listBillingPlans(client, nextWorkspaceId),
       listInvoices(client, nextWorkspaceId),
     ]);
     if (studentResult.error) throw studentResult.error;
+    const nextProofs = await listInvoiceProofs(client, nextInvoices.map((invoice) => invoice.id));
     setWorkspaceId(nextWorkspaceId);
     setTimezone(workspace.timezone);
     setStudents((studentResult.data ?? []) as StudentOption[]);
     setPlans(nextPlans);
     setInvoices(nextInvoices);
+    setProofs(nextProofs);
     setSelectedStudent((current) => studentResult.data?.some((student) => student.id === current) ? current : studentResult.data?.[0]?.id ?? '');
     setDueDate((current) => current || dateInTimezonePlusDays(workspace.timezone, 30));
   }, [userId]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
+    setLoading(true);
     void Promise.resolve().then(reload).catch((loadError: unknown) => { if (active) setError(errorMessage(loadError)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [reload]);
+  }, [reload]));
 
   function selectPlanForInvoice(plan: BillingPlan | null) {
     setSelectedPlan(plan?.id ?? '');
@@ -158,6 +177,14 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
     setPlanPeriod('monthly');
   }
 
+  async function reloadAfterMutation(successDescription: string) {
+    try {
+      await reload();
+    } catch (loadError) {
+      setError(`${successDescription} A gravação foi confirmada, mas a lista não atualizou. ${errorMessage(loadError)}`);
+    }
+  }
+
   async function savePlan() {
     const client = getSupabaseClient();
     const cents = amountToCents(planAmount);
@@ -167,8 +194,8 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
     try {
       await saveBillingPlan(client, { workspaceId, planId: planId || null, name: planName, priceCents: cents, period: planPeriod });
       clearPlanEditor();
-      await reload();
       setNotice('Plano salvo. Faturas já emitidas mantêm o valor original.');
+      await reloadAfterMutation('Plano salvo.');
     } catch (saveError) { setError(errorMessage(saveError)); }
     finally { setSaving(false); }
   }
@@ -180,8 +207,8 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
     try {
       await archiveBillingPlan(client, plan.id);
       if (selectedPlan === plan.id) selectPlanForInvoice(null);
-      await reload();
       setNotice('Plano arquivado. As faturas antigas continuam no histórico.');
+      await reloadAfterMutation('Plano arquivado.');
     } catch (archiveError) { setError(errorMessage(archiveError)); }
     finally { setSaving(false); }
   }
@@ -205,21 +232,14 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
       });
       requestId.current = createInvoiceRequestId();
       setDescription(''); setAmount(''); setSelectedPlan('');
-      await reload();
       setNotice('Fatura emitida. O aluno verá a atualização ao entrar na conta.');
+      await reloadAfterMutation('Fatura emitida.');
     } catch (createError) { setError(errorMessage(createError)); }
     finally { setSaving(false); }
   }
 
   function confirmInvoiceAction(invoice: Invoice, action: 'paid' | 'cancelled') {
-    const title = action === 'paid' ? 'Registrar baixa manual?' : 'Cancelar esta fatura?';
-    const description = action === 'paid'
-      ? 'O status mudará para paga e o evento ficará no histórico.'
-      : 'A fatura ficará cancelada e o histórico será preservado.';
-    Alert.alert(title, description, [
-      { text: 'Voltar', style: 'cancel' },
-      { text: action === 'paid' ? 'Registrar baixa' : 'Cancelar fatura', style: action === 'paid' ? 'default' : 'destructive', onPress: () => void mutateInvoice(invoice.id, action) },
-    ]);
+    setPendingInvoiceAction({ invoiceId: invoice.id, action });
   }
 
   async function mutateInvoice(invoiceId: string, action: 'paid' | 'cancelled') {
@@ -229,18 +249,46 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
     try {
       if (action === 'paid') await markInvoicePaid(client, invoiceId);
       else await cancelInvoice(client, invoiceId);
-      await reload();
+      setPendingInvoiceAction(null);
       setNotice(action === 'paid' ? 'Baixa registrada. Repetir a ação mantém uma única baixa.' : 'Fatura cancelada.');
+      await reloadAfterMutation(action === 'paid' ? 'Baixa registrada.' : 'Fatura cancelada.');
     } catch (updateError) { setError(errorMessage(updateError)); }
     finally { setSaving(false); }
   }
 
-  const visibleInvoices = invoices.filter((invoice) => filter === 'all' || invoice.status === filter);
+  async function openInvoiceProof(proof: InvoiceProof) {
+    const client = getSupabaseClient();
+    if (!client) return;
+    setSaving(true); setError('');
+    try { await Linking.openURL(await createPrivateFileUrl(client, proof.object_path)); }
+    catch (openError) { setError(`${errorMessage(openError)} Toque no comprovante novamente para solicitar outro link.`); }
+    finally { setSaving(false); }
+  }
+
+  const today = dateInTimezonePlusDays(timezone, 0);
+  const searchValue = search.trim().toLocaleLowerCase('pt-BR');
+  const validDueFrom = !dueFrom || isCivilDate(dueFrom);
+  const validDueTo = !dueTo || isCivilDate(dueTo);
+  const visibleInvoices = invoices.filter((invoice) => {
+    const overdue = invoice.status === 'open' && invoice.due_date < today;
+    const statusMatches = filter === 'all'
+      || (filter === 'open' && invoice.status === 'open' && !overdue)
+      || (filter === 'overdue' && overdue)
+      || invoice.status === filter;
+    const studentName = invoice.students?.full_name ?? '';
+    const searchMatches = !searchValue
+      || invoice.description.toLocaleLowerCase('pt-BR').includes(searchValue)
+      || studentName.toLocaleLowerCase('pt-BR').includes(searchValue);
+    const studentMatches = !studentFilter || invoice.student_id === studentFilter;
+    const fromMatches = !validDueFrom || !dueFrom || invoice.due_date >= dueFrom;
+    const toMatches = !validDueTo || !dueTo || invoice.due_date <= dueTo;
+    return statusMatches && searchMatches && studentMatches && fromMatches && toMatches;
+  });
   const openTotal = invoices.filter((invoice) => invoice.status === 'open').reduce((total, invoice) => total + invoice.amount_cents, 0);
   const paidTotal = invoices.filter((invoice) => invoice.status === 'paid').reduce((total, invoice) => total + invoice.amount_cents, 0);
 
   return (
-    <AccountPage title="Finanças" subtitle="Cadastre planos e acompanhe faturas em reais. A baixa é manual, sem cobrança eletrônica.">
+    <AccountPage title="Financeiro" subtitle="Cadastre planos e acompanhe faturas em reais. A baixa é manual, sem cobrança eletrônica.">
       {loading ? <AccountLoader label="Carregando alunos, planos e faturas…" /> : null}
       <AccountMessage kind="error">{error}</AccountMessage>
       <AccountMessage kind="success">{notice}</AccountMessage>
@@ -278,7 +326,7 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
           ))}
         </AccountPanel>
         {canManageBilling ? <AccountPanel title="Emitir fatura">
-          {students.length === 0 ? <Text style={accountStyles.muted}>Nenhum aluno ativo está vinculado. Ative um aluno antes de emitir uma fatura.</Text> : <>
+          {!canSelectStudents ? <Text style={accountStyles.muted}>Sua função permite gerenciar faturas, mas precisa de acesso de leitura de alunos para escolher o vínculo da cobrança. Peça essa permissão à titular.</Text> : students.length === 0 ? <Text style={accountStyles.muted}>Nenhum aluno ativo está vinculado. Ative um aluno antes de emitir uma fatura.</Text> : <>
             <Text style={styles.label}>Aluno</Text>
             <View style={styles.choices}>
               {students.map((student) => <Choice key={student.id} label={student.full_name} selected={selectedStudent === student.id} onPress={() => setSelectedStudent(student.id)} />)}
@@ -297,8 +345,18 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
         </AccountPanel> : null}
         <AccountPanel title="Faturas">
           <View style={styles.choices}>
-            {(['all', 'open', 'paid', 'cancelled'] as const).map((value) => <Choice key={value} label={filterLabel(value)} selected={filter === value} onPress={() => setFilter(value)} />)}
+            {(['all', 'open', 'overdue', 'paid', 'cancelled'] as const).map((value) => <Choice key={value} label={filterLabel(value)} selected={filter === value} onPress={() => setFilter(value)} />)}
           </View>
+          <AccountField label="Buscar por descrição ou aluno" value={search} onChangeText={setSearch} placeholder="Nome ou cobrança" />
+          {canSelectStudents ? <View style={styles.choices}>
+            <Choice label="Todos os alunos" selected={!studentFilter} onPress={() => setStudentFilter('')} />
+            {students.map((student) => <Choice key={student.id} label={student.full_name} selected={studentFilter === student.id} onPress={() => setStudentFilter(student.id)} />)}
+          </View> : null}
+          <View style={styles.dateFilters}>
+            <AccountField label="Vencimento desde" value={dueFrom} onChangeText={setDueFrom} keyboardType="numbers-and-punctuation" placeholder="AAAA-MM-DD" />
+            <AccountField label="Vencimento até" value={dueTo} onChangeText={setDueTo} keyboardType="numbers-and-punctuation" placeholder="AAAA-MM-DD" />
+          </View>
+          {!validDueFrom || !validDueTo ? <Text style={accountStyles.muted}>Informe datas civis válidas no formato AAAA-MM-DD.</Text> : null}
           {visibleInvoices.length === 0 ? <Text style={accountStyles.muted}>Não há faturas neste filtro. As faturas emitidas aparecem aqui depois de recarregar.</Text> : null}
           {visibleInvoices.map((invoice) => (
             <View key={invoice.id} style={styles.invoiceCard}>
@@ -308,7 +366,17 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
                 <Text style={styles.invoiceAmount}>{formatBrl(invoice.amount_cents)} · {statusLabel(invoice, timezone)}</Text>
                 {invoice.paid_at ? <Text style={accountStyles.muted}>Baixa em {new Date(invoice.paid_at).toLocaleDateString('pt-BR')}</Text> : null}
               </View>
-              {invoice.status === 'open' && canManageBilling ? <View style={styles.invoiceActions}>
+              {proofs.some((proof) => proof.invoice_id === invoice.id) ? <View style={styles.proofList}>
+                <Text style={accountStyles.strong}>Comprovantes</Text>
+                {proofs.filter((proof) => proof.invoice_id === invoice.id).map((proof) => <AccountButton key={proof.id} label={`Abrir comprovante · ${proof.file_name}`} secondary disabled={saving} onPress={() => void openInvoiceProof(proof)} />)}
+              </View> : null}
+              {invoice.status === 'open' && canManageBilling && pendingInvoiceAction?.invoiceId === invoice.id ? <View style={styles.confirmBox}>
+                <Text style={accountStyles.body}>{pendingInvoiceAction.action === 'paid' ? 'Registrar a baixa manual desta fatura? A ação ficará no histórico e avisará o aluno.' : 'Cancelar esta fatura? O histórico será preservado e o aluno verá a situação atualizada.'}</Text>
+                <View style={styles.invoiceActions}>
+                  <AccountButton label="Voltar" secondary disabled={saving} onPress={() => setPendingInvoiceAction(null)} />
+                  <AccountButton label={saving ? 'Salvando…' : pendingInvoiceAction.action === 'paid' ? 'Confirmar baixa' : 'Confirmar cancelamento'} disabled={saving} onPress={() => void mutateInvoice(invoice.id, pendingInvoiceAction.action)} />
+                </View>
+              </View> : invoice.status === 'open' && canManageBilling && !pendingInvoiceAction ? <View style={styles.invoiceActions}>
                 <SmallAction label="Dar baixa" onPress={() => confirmInvoiceAction(invoice, 'paid')} disabled={saving} />
                 <SmallAction label="Cancelar" onPress={() => confirmInvoiceAction(invoice, 'cancelled')} disabled={saving} />
               </View> : null}
@@ -322,7 +390,13 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
 }
 
 function filterLabel(filter: InvoiceFilter) {
-  return filter === 'all' ? 'Todas' : filter === 'open' ? 'Em aberto' : filter === 'paid' ? 'Pagas' : 'Canceladas';
+  return filter === 'all' ? 'Todas' : filter === 'open' ? 'Em aberto' : filter === 'overdue' ? 'Em atraso' : filter === 'paid' ? 'Pagas' : 'Canceladas';
+}
+
+function isCivilDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -481,5 +555,8 @@ const styles = {
   invoiceCard: { gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.md },
   invoiceAmount: { color: colors.ink, fontSize: 15, fontWeight: '700' as const },
   invoiceActions: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: spacing.sm },
+  dateFilters: { gap: spacing.sm },
+  proofList: { gap: spacing.xs, paddingTop: spacing.xs },
+  confirmBox: { gap: spacing.sm, padding: spacing.md, backgroundColor: '#F5EFFB', borderWidth: 1, borderColor: '#D9C8E9', borderRadius: radius.sm },
   studentInvoiceAmount: { color: colors.purpleDark, fontSize: 22, fontWeight: '700' as const },
 };

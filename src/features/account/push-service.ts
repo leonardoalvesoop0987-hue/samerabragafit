@@ -3,7 +3,7 @@ type PushSubscriptionPayload = {
   keys?: { p256dh: string; auth: string };
 };
 
-export type PushDeviceStatus = 'unsupported' | 'denied' | 'disabled' | 'enabled';
+export type PushDeviceStatus = 'unsupported' | 'install-required' | 'denied' | 'disabled' | 'enabled';
 
 function canUsePush() {
   return typeof window !== 'undefined'
@@ -14,8 +14,14 @@ function canUsePush() {
 }
 
 export async function getPushDeviceStatus(): Promise<PushDeviceStatus> {
+  if (typeof window === 'undefined') return 'unsupported';
+  if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return 'denied';
+  const navigatorWithStandalone = window.navigator as Navigator & { standalone?: boolean };
+  const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const installed = navigatorWithStandalone.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches === true;
+  if (appleMobile && !installed) return 'install-required';
   if (!canUsePush()) return 'unsupported';
-  if (Notification.permission === 'denied') return 'denied';
   const registration = await navigator.serviceWorker.getRegistration('/');
   if (!registration) return 'unsupported';
   const subscription = await registration.pushManager.getSubscription();

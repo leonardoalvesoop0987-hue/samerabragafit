@@ -63,6 +63,7 @@ export async function listInvoiceProofs(client: SupabaseClient, invoiceIds: stri
     .in('invoice_id', invoiceIds)
     .eq('upload_status', 'ready')
     .is('deleted_at', null)
+    .is('deletion_started_at', null)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data ?? []) as InvoiceProof[];

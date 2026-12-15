@@ -69,7 +69,7 @@ export function CoachDashboardScreen() {
         <AccountAction label="Convidar aluno" detail="Criar um convite e acompanhar o aceite" onPress={() => router.push('/invite-student')} />
         <AccountAction label="Abrir biblioteca" detail="Consultar exercícios e prescrever uma rotina" onPress={() => router.push('/(coach)/library')} />
         <AccountAction label="Ver feedbacks" detail="Responder ou resolver retornos de treino" onPress={() => router.push('/(coach)/feedbacks')} />
-        <AccountAction label="Finanças" detail="Emitir fatura e registrar baixas manuais" onPress={() => router.push('/finance')} />
+        <AccountAction label="Financeiro" detail="Emitir fatura e registrar baixas manuais" onPress={() => router.push('/finance')} />
       </AccountPanel>
       <AccountButton label="Atualizar painel" secondary onPress={() => void refresh()} disabled={loading} />
     </AccountPage>
@@ -91,7 +91,7 @@ export function CoachMoreScreen() {
       <AccountPanel title="Consultoria">
         <AccountAction label="Configurações" detail="Nome, apresentação, contato e fuso horário" onPress={() => router.push('/coach-settings')} />
         <AccountAction label="Equipe e permissões" detail="Membros, acesso e revogação" onPress={() => router.push('/team')} />
-        <AccountAction label="Finanças" detail="Planos, faturas e baixas manuais" onPress={() => router.push('/finance')} />
+        <AccountAction label="Financeiro" detail="Planos, faturas e baixas manuais" onPress={() => router.push('/finance')} />
       </AccountPanel>
       <AccountPanel title="Acompanhamento">
         <AccountAction label="Avaliações" detail="Solicitações e resultados dos alunos" onPress={() => router.push('/assessments')} />

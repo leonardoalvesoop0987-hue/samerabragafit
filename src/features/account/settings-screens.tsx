@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { router } from 'expo-router';
+import { router, useFocusEffect, usePreventRemove } from 'expo-router';
 import { Image, Platform, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Linking from 'expo-linking';
@@ -30,43 +30,75 @@ function message(error: unknown) {
 
 export function CoachSettingsScreen() {
   const { session } = useAuth();
+  return <CoachSettingsContent key={session?.user.id ?? 'signed-out'} userId={session?.user.id} />;
+}
+
+function profileFingerprint(profile: WorkspaceProfile | null) {
+  if (!profile) return '';
+  return JSON.stringify([profile.id, profile.name, profile.presentation, profile.support_whatsapp, profile.support_email, profile.timezone, profile.public_contact_enabled]);
+}
+
+function CoachSettingsContent({ userId }: { userId?: string }) {
   const [workspaceId, setWorkspaceId] = useState('');
   const [settings, setSettings] = useState<WorkspaceProfile | null>(null);
+  const [savedSettings, setSavedSettings] = useState<WorkspaceProfile | null>(null);
   const [canManageSettings, setCanManageSettings] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [showLeaveConfirmation, setShowLeaveConfirmation] = useState(false);
+  const [resumeNavigation, setResumeNavigation] = useState<(() => void) | null>(null);
+  const [hasConflict, setHasConflict] = useState(false);
+  const dirty = profileFingerprint(settings) !== profileFingerprint(savedSettings);
+
+  usePreventRemove(dirty, ({ repeat }) => {
+    setResumeNavigation(() => repeat);
+    setShowLeaveConfirmation(true);
+  });
 
   const reload = useCallback(async () => {
     const client = getSupabaseClient();
-    if (!client || !session?.user.id) throw new Error('Conecte sua conta para editar a consultoria.');
+    if (!client || !userId) throw new Error('Conecte sua conta para editar a consultoria.');
     const [workspaceId, profile] = await Promise.all([
-      getCoachWorkspaceId(client, session.user.id),
-      loadCoachWorkspaceProfile(client, session.user.id),
+      getCoachWorkspaceId(client, userId),
+      loadCoachWorkspaceProfile(client, userId),
     ]);
-    const { data: workspace, error: workspaceError } = await client.from('workspaces').select('owner_id').eq('id', workspaceId).single();
-    if (workspaceError) throw workspaceError;
+    const { data: canManage, error: permissionError } = await client.rpc('has_workspace_permission', { target_workspace: workspaceId, target_permission: 'workspace.manage' });
+    if (permissionError) throw permissionError;
     setWorkspaceId(workspaceId);
     setSettings(profile);
-    setCanManageSettings(workspace.owner_id === session.user.id);
-  }, [session?.user.id]);
+    setSavedSettings(profile);
+    setCanManageSettings(Boolean(canManage));
+    setHasConflict(false);
+    setError('');
+  }, [userId]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
     setLoading(true);
     void reload().catch((loadError: unknown) => { if (active) setError(message(loadError)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [reload]);
+  }, [reload]));
 
   function patch(patch: Partial<WorkspaceProfile>) {
     setSettings((current) => current ? { ...current, ...patch } : current);
   }
 
-  async function save() {
+  async function save(forceOverwrite = false) {
     const client = getSupabaseClient();
-    if (!client || !settings || !workspaceId || !canManageSettings) return;
+    if (!client || !userId || !settings || !workspaceId || !canManageSettings) return;
+    if (settings.name.trim().length < 1 || settings.name.trim().length > 120) {
+      setError('O nome precisa ter de 1 a 120 caracteres.'); return;
+    }
+    if (settings.presentation.length > 2000) { setError('A apresentação aceita até 2.000 caracteres.'); return; }
+    const email = settings.support_email?.trim() ?? '';
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { setError('Informe um e-mail de suporte válido ou deixe o campo vazio.'); return; }
+    const whatsapp = settings.support_whatsapp?.trim() ?? '';
+    if (whatsapp && !/^\+?[0-9]{10,15}$/.test(whatsapp)) { setError('Informe o WhatsApp com 10 a 15 dígitos, com + opcional, ou deixe o campo vazio.'); return; }
+    try { new Intl.DateTimeFormat('pt-BR', { timeZone: settings.timezone.trim() }).format(); }
+    catch { setError('Informe um fuso IANA válido, como America/Sao_Paulo.'); return; }
     if (settings.public_contact_enabled && !settings.support_whatsapp && !settings.support_email) {
       setError('Adicione um WhatsApp ou e-mail antes de exibir o contato na tela pública.');
       return;
@@ -75,11 +107,31 @@ export function CoachSettingsScreen() {
     setError('');
     setNotice('');
     try {
+      if (!forceOverwrite) {
+        const current = await loadCoachWorkspaceProfile(client, userId);
+        if (profileFingerprint(current) !== profileFingerprint(savedSettings)) {
+          setHasConflict(true);
+          setError('Outra sessão alterou estas configurações enquanto você editava. Revise a versão atual antes de gravar.');
+          return;
+        }
+      }
       await saveCoachWorkspaceProfile(client, workspaceId, settings);
-      await reload();
-      setNotice('Configurações salvas. O contato público já usa estes dados.');
+      try {
+        await reload();
+        setNotice('Configurações salvas. O contato público já usa estes dados.');
+      } catch (refreshError) {
+        setNotice('Configurações salvas.');
+        setError(`A gravação foi confirmada, mas a tela não atualizou. ${message(refreshError)}`);
+      }
     } catch (saveError) { setError(message(saveError)); }
     finally { setSaving(false); }
+  }
+
+  function discardAndLeave() {
+    setSettings(savedSettings);
+    resumeNavigation?.();
+    setResumeNavigation(null);
+    setShowLeaveConfirmation(false);
   }
 
   return (
@@ -87,6 +139,10 @@ export function CoachSettingsScreen() {
       {loading ? <AccountLoader label="Carregando configurações…" /> : null}
       <AccountMessage kind="error">{error}</AccountMessage>
       <AccountMessage kind="success">{notice}</AccountMessage>
+      {hasConflict ? <AccountPanel title="Alterações em outra sessão">
+        <Text style={accountStyles.body}>A versão mais recente está no servidor. Você pode carregá-la ou confirmar que quer gravar seus valores por cima dela.</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><AccountButton label="Carregar versão atual" secondary disabled={saving} onPress={() => { setLoading(true); void reload().catch((loadError: unknown) => setError(message(loadError))).finally(() => setLoading(false)); }} /><AccountButton label={saving ? 'Salvando…' : 'Manter e gravar minhas alterações'} disabled={saving} onPress={() => void save(true)} /></View>
+      </AccountPanel> : null}
       {!loading && settings ? <>
         <AccountPanel title="Dados da consultoria">
           {canManageSettings ? <>
@@ -101,7 +157,7 @@ export function CoachSettingsScreen() {
             value={settings.public_contact_enabled}
             onChange={(public_contact_enabled) => patch({ public_contact_enabled })}
           />
-          <AccountButton label={saving ? 'Salvando…' : 'Salvar configurações'} onPress={() => void save()} disabled={saving || !settings.name.trim()} />
+          <AccountButton label={saving ? 'Salvando…' : 'Salvar configurações'} onPress={() => void save()} disabled={saving || !settings.name.trim() || !dirty} />
           </> : <>
             <Text style={accountStyles.strong}>{settings.name}</Text>
             {settings.presentation ? <Text style={accountStyles.body}>{settings.presentation}</Text> : null}
@@ -110,13 +166,24 @@ export function CoachSettingsScreen() {
             <Text style={accountStyles.body}>Fuso: {settings.timezone}</Text>
             <AccountMessage kind="muted">Apenas a proprietária pode alterar os dados da consultoria.</AccountMessage>
           </>}
-          <AccountMessage kind="muted">A logo da consultoria não tem um fluxo de envio privado pronto. O contato e a apresentação ficam disponíveis para alunos vinculados.</AccountMessage>
+        </AccountPanel>
+        <AccountPanel title="Prévia do contato público">
+          {settings.public_contact_enabled ? <>
+            <Text style={accountStyles.strong}>{settings.name}</Text>
+            {settings.presentation ? <Text style={accountStyles.body}>{settings.presentation}</Text> : null}
+            {settings.support_whatsapp ? <Text style={accountStyles.body}>WhatsApp: {settings.support_whatsapp}</Text> : null}
+            {settings.support_email ? <Text style={accountStyles.body}>E-mail: {settings.support_email}</Text> : null}
+          </> : <Text style={accountStyles.muted}>A apresentação e os canais de suporte não aparecem na ajuda pública enquanto a visibilidade estiver desligada.</Text>}
         </AccountPanel>
         <AccountPanel title="Suporte e privacidade">
           <Text style={accountStyles.muted}>Pedidos de exclusão e faturas ficam registrados no espaço da consultoria. Revise os acessos da equipe antes de compartilhar novos arquivos.</Text>
           <AccountButton label="Abrir pedidos de privacidade" secondary onPress={() => router.push('/privacy')} />
         </AccountPanel>
       </> : null}
+      {showLeaveConfirmation ? <AccountPanel title="Alterações sem salvar">
+        <Text style={accountStyles.body}>Suas edições ainda não foram gravadas. Continue editando ou descarte-as para sair.</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}><AccountButton label="Continuar editando" secondary onPress={() => { setResumeNavigation(null); setShowLeaveConfirmation(false); }} /><AccountButton label="Descartar e sair" onPress={discardAndLeave} /></View>
+      </AccountPanel> : null}
     </AccountPage>
   );
 }

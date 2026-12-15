@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/constants/theme';
 import { getSupabaseClient } from '@/lib/supabase';
@@ -10,6 +10,7 @@ import { useAuth } from './auth-context';
 export function MfaChallengeScreen() {
   const params = useLocalSearchParams<{ next?: string | string[] }>();
   const { session, area, isLoading } = useAuth();
+  const nextPath = safePostLoginPath(typeof params.next === 'string' ? params.next : null, 'coach');
   const [factorId, setFactorId] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -17,17 +18,24 @@ export function MfaChallengeScreen() {
 
   useEffect(() => {
     if (isLoading) return;
-    if (!session) { router.replace('/login'); return; }
-    if (area !== 'coach') { router.replace(area === 'student' ? '/(student)' : '/login'); return; }
+    if (!session) {
+      router.replace(nextPath ? { pathname: '/login', params: { returnTo: nextPath } } : '/login');
+      return;
+    }
+    if (area !== 'coach') {
+      const returnTo = area === 'student' ? safePostLoginPath(nextPath, 'student') : null;
+      router.replace(returnTo ?? (area === 'student' ? '/(student)' : '/login'));
+      return;
+    }
     const client = getSupabaseClient();
     if (!client) { setMessage('O ambiente Supabase não está configurado.'); return; }
     void client.auth.mfa.listFactors().then(({ data, error }) => {
       if (error) { setMessage('Não foi possível localizar a verificação em duas etapas.'); return; }
       const factor = data.totp.find((candidate) => candidate.status === 'verified');
-      if (!factor) router.replace('/mfa-enroll');
+      if (!factor) router.replace({ pathname: '/mfa-enroll', params: nextPath ? { next: nextPath } : {} });
       else setFactorId(factor.id);
     });
-  }, [area, isLoading, session]);
+  }, [area, isLoading, nextPath, session]);
 
   async function verify() {
     const client = getSupabaseClient();
@@ -40,13 +48,15 @@ export function MfaChallengeScreen() {
     try {
       const { error } = await client.auth.mfa.challengeAndVerify({ factorId, code });
       if (error) { setMessage('O código expirou ou não corresponde. Tente o código atual.'); return; }
-      router.replace(safePostLoginPath(typeof params.next === 'string' ? params.next : null, 'coach') ?? '/(coach)');
+      router.replace(nextPath ?? '/(coach)');
     } catch {
       setMessage('Não foi possível verificar o código agora. Tente novamente.');
     } finally {
       setBusy(false);
     }
   }
+
+  if (isLoading || !session || area !== 'coach') return <AuthPanel eyebrow="ACESSO DA EQUIPE" title="Conferindo seu acesso" body="Aguarde enquanto validamos sua sessão."><ActivityIndicator color={colors.purple} /></AuthPanel>;
 
   return (
     <AuthPanel eyebrow="ACESSO DA EQUIPE" title="Confirme sua identidade" body="Digite o código atual do aplicativo autenticador para abrir a área da consultoria.">
@@ -60,6 +70,7 @@ export function MfaChallengeScreen() {
 export function MfaEnrollScreen() {
   const params = useLocalSearchParams<{ next?: string | string[] }>();
   const { session, area, isLoading } = useAuth();
+  const nextPath = safePostLoginPath(typeof params.next === 'string' ? params.next : null, 'coach');
   const [factorId, setFactorId] = useState('');
   const [secret, setSecret] = useState('');
   const [code, setCode] = useState('');
@@ -68,15 +79,22 @@ export function MfaEnrollScreen() {
 
   useEffect(() => {
     if (isLoading) return;
-    if (!session) { router.replace('/login'); return; }
-    if (area !== 'coach') { router.replace(area === 'student' ? '/(student)' : '/login'); return; }
+    if (!session) {
+      router.replace(nextPath ? { pathname: '/login', params: { returnTo: nextPath } } : '/login');
+      return;
+    }
+    if (area !== 'coach') {
+      const returnTo = area === 'student' ? safePostLoginPath(nextPath, 'student') : null;
+      router.replace(returnTo ?? (area === 'student' ? '/(student)' : '/login'));
+      return;
+    }
     const client = getSupabaseClient();
     if (!client) { setMessage('O ambiente Supabase não está configurado.'); return; }
     let active = true;
     void client.auth.mfa.listFactors().then(async ({ data, error }) => {
       if (error) throw error;
       if (data.totp.some((factor) => factor.status === 'verified')) {
-        router.replace('/mfa-challenge');
+        router.replace({ pathname: '/mfa-challenge', params: nextPath ? { next: nextPath } : {} });
         return;
       }
       const { data: enrolled, error: enrollError } = await client.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Sâmera Braga Treinos' });
@@ -89,7 +107,7 @@ export function MfaEnrollScreen() {
       if (active) setMessage('Não foi possível iniciar o cadastro. Tente entrar novamente.');
     });
     return () => { active = false; };
-  }, [area, isLoading, session]);
+  }, [area, isLoading, nextPath, session]);
 
   async function verifyEnrollment() {
     const client = getSupabaseClient();
@@ -101,13 +119,15 @@ export function MfaEnrollScreen() {
     try {
       const { error } = await client.auth.mfa.challengeAndVerify({ factorId, code });
       if (error) { setMessage('O código expirou ou não corresponde. Tente novamente.'); return; }
-      router.replace(safePostLoginPath(typeof params.next === 'string' ? params.next : null, 'coach') ?? '/(coach)');
+      router.replace(nextPath ?? '/(coach)');
     } catch {
       setMessage('Não foi possível confirmar o cadastro agora. Tente novamente.');
     } finally {
       setBusy(false);
     }
   }
+
+  if (isLoading || !session || area !== 'coach') return <AuthPanel eyebrow="CONFIGURAÇÃO DA EQUIPE" title="Conferindo seu acesso" body="Aguarde enquanto validamos sua sessão."><ActivityIndicator color={colors.purple} /></AuthPanel>;
 
   return (
     <AuthPanel eyebrow="CONFIGURAÇÃO DA EQUIPE" title="Ative a verificação em duas etapas" body={message}>
