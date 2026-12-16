@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -7,6 +7,7 @@ import { colors, radius, spacing } from '@/constants/theme';
 import { getSupabaseClient } from '@/lib/supabase';
 import { useAuth } from '@/features/auth/auth-context';
 import { getCoachWorkspaceId } from './student-service';
+import { StudentAccessQueue } from './student-access-queue';
 
 type StudentRow = { id: string; full_name: string; email: string | null; status: 'pending' | 'active' | 'inactive' | 'deleted' };
 
@@ -106,9 +107,18 @@ export function StudentManagementScreen() {
           <Pressable accessibilityRole="button" onPress={() => { setRecovery(undefined); setRecoveryMessage(''); }} style={styles.recoveryAction}><Text style={styles.recoveryText}>Fechar</Text></Pressable>
         </View> : null}
         {recoveryMessage ? <Text accessibilityRole="alert" style={styles.email}>{recoveryMessage}</Text> : null}
+        {!loading && !error ? <StudentAccessQueue isOwner={isOwner} /> : null}
         {!loading && !error ? visibleStudents.map((student) => <View key={student.id} style={styles.row}>
           <View style={styles.rowCopy}>
             <Text style={styles.name}>{student.full_name}</Text><Text style={styles.email}>{student.email ?? 'Sem e-mail'}</Text>
+            {student.status === 'active' ? <Pressable accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/student-training', params: { studentId: student.id } } as unknown as Href)} style={styles.recoveryAction}>
+              <Text style={styles.recoveryText}>Treinos</Text>
+            </Pressable> : null}
+            {isOwner && student.status === 'active' ? <Pressable accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/student-intake-detail', params: { studentId: student.id } })} style={styles.recoveryAction}>
+              <Text style={styles.recoveryText}>Ver ficha inicial</Text>
+            </Pressable> : null}
             {Platform.OS === 'web' && isOwner && student.status === 'active' && student.email ? (
               <Pressable accessibilityRole="button" disabled={recoveryBusy} onPress={() => void generateRecovery(student)} style={styles.recoveryAction}>
                 <Text style={styles.recoveryText}>Gerar link de recuperação</Text>

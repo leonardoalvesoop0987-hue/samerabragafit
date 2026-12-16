@@ -1,3 +1,3 @@
-import { WelcomeScreen } from '@/features/prototype/screens';
+import PublicWelcomeScreen from '@/features/auth/public-welcome-screen';
 
-export default WelcomeScreen;
+export default PublicWelcomeScreen;

@@ -149,3 +149,10 @@ Iniciar Docker e executar `npx --yes supabase@^3.5.0 start` e `test db`; corrigi
 
 - Removido o cron por minuto de `vercel.json`. O endpoint autenticado e a fila continuam no projeto. O Supabase Cron fica responsável por chamar o endpoint a cada cinco minutos depois da liberação do domínio e da configuração da chave administrativa. A entrega push continua pendente dessa ativação. A caixa de Avisos funciona de forma independente.
 - O ajuste resolve o limite técnico de agendamento para homologação no Hobby. O plano de hospedagem da produção precisa ser compatível com o uso comercial da consultoria.
+
+## Publicação e ativação inicial · 13/12/2026
+
+- A autorização da CLI no Edge liberou o projeto Supabase correto. Foram criados o usuário titular, a consultoria e o canal de WhatsApp público para recuperação de acesso. A chave administrativa foi salva entre as variáveis de servidor da Vercel. O link individual de ativação está em `.vercel/ATIVAR_TITULAR.txt`, fora do Git.
+- A PWA foi publicada em [samera-braga-treinos.vercel.app](https://samera-braga-treinos.vercel.app). Foram verificados o HTML de entrada, login e ajuda, o manifesto em modo standalone, o service worker da revisão publicada, a chave VAPID e a recusa de convites inválidos e de recuperação sem sessão.
+- O Supabase tem 14 migrations e o job `samera-web-push` está ativo a cada cinco minutos. O token do job está no Vault e na Vercel. Foi identificado `ERR_REQUIRE_ESM` no primeiro teste hospedado do despacho. O commit `8cc6c49` carrega o pacote Web Push via import dinâmico.
+- A definição da senha e do MFA cabe à titular. A verificação completa dos fluxos autenticados, do treino offline e do recebimento de push no iPhone fica para o teste após a publicação.

@@ -25,14 +25,15 @@ export default {
 
     try {
       const admin = createAdminClient();
-      const { data, error } = await admin.from(inviteTables[kind])
+      let query = admin.from(inviteTables[kind])
         .select('id')
         .eq('token_hash', createHash('sha256').update(token).digest('hex'))
         .eq('email', email)
         .gt('expires_at', new Date().toISOString())
         .is('accepted_at', null)
-        .is('revoked_at', null)
-        .maybeSingle();
+        .is('revoked_at', null);
+      if (kind === 'student') query = query.eq('delivery_mode', 'assisted');
+      const { data, error } = await query.maybeSingle();
       if (error) return jsonResponse({ error: 'service_unavailable' }, 503);
       if (!data) return jsonResponse({ error: 'invalid_invite' }, 404);
 

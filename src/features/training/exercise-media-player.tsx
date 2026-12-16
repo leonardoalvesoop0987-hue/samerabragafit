@@ -36,7 +36,7 @@ export function ExerciseMediaPlayer({
           ? <Mp4Player url={url} onError={reportError} />
           : <Text accessibilityRole="alert" style={styles.error}>A mídia desta versão não está disponível.</Text>}
       <Pressable accessibilityRole="link" onPress={() => void openExternally()} style={styles.link}>
-        <Text style={styles.linkText}>{failed ? 'Tentar abrir fora do app' : 'Abrir mídia fora do app'}</Text>
+        <Text style={styles.linkText}>{provider === 'youtube' ? 'Abrir no YouTube' : failed ? 'Tentar abrir fora do app' : 'Abrir vídeo fora do app'}</Text>
       </Pressable>
     </View>
   );

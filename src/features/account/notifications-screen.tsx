@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/features/auth/auth-context';
@@ -126,7 +126,7 @@ function NotificationsContent() {
         catch (loadError) { setError(`Aviso marcado como lido, mas a caixa não atualizou. ${errorText(loadError)}`); }
       }
       const destination = pushPathForNotificationRoute(item.route);
-      if (isAllowedPushPath(destination)) router.push(destination);
+      if (isAllowedPushPath(destination)) router.push(destination as Href);
       else setError('Este aviso não tem um destino disponível.');
     } catch (openError) { setError(errorText(openError)); }
     finally { setSavingId(''); }

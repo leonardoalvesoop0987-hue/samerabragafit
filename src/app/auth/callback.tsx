@@ -2,18 +2,20 @@ import type { EmailOtpType } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, SafeAreaView, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text } from 'react-native';
 
 import { colors, spacing } from '@/constants/theme';
 import { resolveAccountArea } from '@/features/auth/account-area';
 import { useAuth } from '@/features/auth/auth-context';
 import { getCoachMfaState } from '@/features/auth/coach-mfa';
+import { hasPendingInviteToken } from '@/features/auth/invite-token';
 import { safeEmailCallbackPath } from '@/features/auth/return-path';
 import { getSupabaseClient } from '@/lib/supabase';
 
 export default function AuthCallback() {
   const { refreshAccountArea } = useAuth();
   const [message, setMessage] = useState('Confirmando o acesso…');
+  const [confirmationDone, setConfirmationDone] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -35,11 +37,15 @@ export default function AuthCallback() {
         setMessage('O link de acesso está incompleto. Peça um link novo.');
         return;
       }
+      // Keep credentials only in this invocation. Never leave them in browser history.
+      if (typeof window !== 'undefined' && window.location.pathname === '/auth/callback') {
+        window.history.replaceState(window.history.state, '', '/auth/callback');
+      }
 
       const fragment = new URLSearchParams(parsed.hash.replace(/^#/, ''));
       const code = parsed.searchParams.get('code');
-      const tokenHash = parsed.searchParams.get('token_hash');
-      const otpType = parsed.searchParams.get('type');
+      const tokenHash = parsed.searchParams.get('token_hash') ?? fragment.get('token_hash');
+      const otpType = parsed.searchParams.get('type') ?? fragment.get('type');
       const accessToken = fragment.get('access_token') ?? parsed.searchParams.get('access_token');
       const refreshToken = fragment.get('refresh_token') ?? parsed.searchParams.get('refresh_token');
       let error: Error | null = null;
@@ -62,6 +68,14 @@ export default function AuthCallback() {
       }
 
       const next = parsed.searchParams.get('next');
+      if (next === '/login') {
+        await client.auth.signOut({ scope: 'local' });
+        if (active) {
+          setConfirmationDone(true);
+          setMessage('E-mail confirmado. Abra novamente o convite original e escolha “Já tenho conta”.');
+        }
+        return;
+      }
       if (next === '/reset-password') {
         router.replace('/reset-password');
         return;
@@ -163,8 +177,11 @@ export default function AuthCallback() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <ActivityIndicator color={colors.purple} />
+      {!confirmationDone ? <ActivityIndicator color={colors.purple} /> : null}
       <Text accessibilityRole="alert" style={styles.message}>{message}</Text>
+      {confirmationDone && hasPendingInviteToken() ? <Pressable accessibilityRole="button" onPress={() => router.replace('/accept-invite')}>
+        <Text style={styles.message}>Voltar ao convite</Text>
+      </Pressable> : null}
     </SafeAreaView>
   );
 }

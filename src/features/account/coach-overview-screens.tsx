@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { AppState, Image, Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 
 import { getCoachWorkspaceId } from '@/features/coach/student-service';
@@ -110,14 +110,17 @@ export function StudentHomeScreen() {
   const { session } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [routineTitle, setRoutineTitle] = useState('');
   const [routineCount, setRoutineCount] = useState(0);
   const [sessionsThisWeek, setSessionsThisWeek] = useState(0);
+  const [todayTitles, setTodayTitles] = useState<string[]>([]);
+  const [openSession, setOpenSession] = useState(false);
 
   const reload = useCallback(async () => {
     const client = getSupabaseClient();
     if (!client || !session?.user.id) throw new Error('A conexão do seu treino ainda não está pronta.');
     const { getMyTrainingPlan } = await import('@/features/training/training-service');
+    const { routinesForToday } = await import('@/features/training/training-schedule');
+    const { openTrainingSessionStorage } = await import('@/features/training/training-session-sqlite');
     const { countSessionsInLastDays, listMyTrainingSessionHistory } = await import('@/features/training/training-history-service');
     const [plan, history] = await Promise.all([
       getMyTrainingPlan(client),
@@ -125,26 +128,35 @@ export function StudentHomeScreen() {
     ]);
     const routines = Array.isArray(plan) ? plan : [];
     setRoutineCount(routines.length);
-    setRoutineTitle(routines[0]?.title ?? '');
+    setTodayTitles(routinesForToday(routines).map((r) => r.title));
+    try {
+      const storage = await openTrainingSessionStorage();
+      const recovered = await storage.loadRecoverable(session.user.id);
+      setOpenSession(Boolean(recovered && ['active','paused'].includes(recovered.draft.status)));
+    } catch { setOpenSession(false); }
     setSessionsThisWeek(countSessionsInLastDays(history));
     setError('');
   }, [session?.user.id]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
     setLoading(true);
     void reload().catch((loadError: unknown) => { if (active) setError(errorText(loadError)); })
       .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [reload]);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void reload().catch((e: unknown) => { if (active) setError(errorText(e)); });
+    });
+    return () => { active = false; subscription.remove(); };
+  }, [reload]));
 
   return (
     <AccountPage title="Hoje" subtitle="Seu treino atual e a frequência vêm das sessões gravadas na sua conta.">
       {loading ? <AccountLoader label="Carregando seu treino…" /> : null}
       <AccountMessage kind="error">{error}</AccountMessage>
       {!loading && !error ? (
-        <AccountPanel title={routineTitle || 'Seu próximo treino'}>
-          <Text style={accountStyles.body}>{routineCount > 0 ? 'Sua rotina publicada está pronta para continuar.' : 'Sua personal ainda não publicou uma rotina. Quando ela publicar, o treino aparecerá aqui.'}</Text>
+        <AccountPanel title="Treinos de hoje">
+          <Text style={accountStyles.body}>{todayTitles.length ? todayTitles.join(' · ') : routineCount ? 'Nenhum treino marcado para hoje.' : 'Sua personal ainda não publicou uma rotina.'}</Text>
+          {openSession ? <AccountButton label="Retomar sessão em andamento" onPress={() => router.push('/(student)/training')} /> : null}
           <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
             <Text style={accountStyles.strong}>{routineCount} {routineCount === 1 ? 'rotina ativa' : 'rotinas ativas'}</Text>
             <Text style={accountStyles.strong}>{sessionsThisWeek} {sessionsThisWeek === 1 ? 'sessão em 7 dias' : 'sessões em 7 dias'}</Text>
@@ -204,6 +216,7 @@ function StudentProfileContent() {
         {avatarUrl ? <Image accessibilityLabel="Foto do perfil" source={{ uri: avatarUrl }} style={{ width: 64, height: 64, borderRadius: 32 }} /> : <View accessibilityLabel="Imagem padrão do perfil" style={{ width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFEAF4' }}><Text style={accountStyles.strong}>{name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') || 'A'}</Text></View>}
         <Text style={accountStyles.muted}>{session?.user.email ?? ''}</Text>
         <AccountAction label="Dados pessoais e configurações" detail="Nome, telefone, e-mail, senha e avisos" onPress={() => router.push('/student-settings')} />
+        <AccountAction label="Ficha inicial" detail="Completar ou editar suas informações de treino" onPress={() => router.push('/student-intake')} />
         <AccountAction label="Faturas" detail="Consultar cobranças e baixas registradas" onPress={() => router.push('/student-invoices')} />
       </AccountPanel>
       <AccountPanel title="Acompanhamento">

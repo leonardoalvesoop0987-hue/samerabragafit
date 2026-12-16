@@ -131,6 +131,7 @@ export function WelcomeScreen() {
         </Surface>
         <Text style={styles.demoDisclosure}>As duas áreas de demonstração usam dados fictícios.</Text>
         <Action href="/login" label="Entrar com e-mail" secondary fullWidth />
+        <Action href="/student-registration" label="Criar conta de aluna" fullWidth />
         {Platform.OS === 'web' && (
           <Surface style={[styles.roleCard, compact && styles.roleCardCompact]}>
             <Text style={styles.cardTitle}>Instale no iPhone</Text>

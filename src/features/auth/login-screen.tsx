@@ -77,7 +77,7 @@ export function LoginScreen() {
           <Link href="/" style={styles.backLink}>Voltar</Link>
           <BrandLogo />
           <Text style={styles.title}>Acesse sua conta</Text>
-          <Text style={styles.body}>Use o e-mail confirmado no seu convite.</Text>
+          <Text style={styles.body}>Entre com o e-mail e a senha da sua conta.</Text>
 
           <View style={styles.form}>
             <Text style={styles.label}>E-mail</Text>
@@ -110,8 +110,9 @@ export function LoginScreen() {
             </Pressable>
             {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
             <Link href="/forgot-password" style={styles.forgotLink}>Esqueci minha senha</Link>
+            <Link href="/student-registration" style={styles.forgotLink}>Criar conta de aluna</Link>
           </View>
-          {!isSupabaseConfigured ? <Text style={styles.environmentNote}>Ambiente local sem conexão configurada. O protótipo continua disponível na entrada.</Text> : null}
+          {!isSupabaseConfigured ? <Text style={styles.environmentNote}>O acesso on-line está indisponível no momento.</Text> : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

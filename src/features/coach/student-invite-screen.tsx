@@ -6,6 +6,8 @@ import { Platform, Pressable, SafeAreaView, Share, StyleSheet, Text, TextInput, 
 import { colors, radius, spacing } from '@/constants/theme';
 import { ProtectedArea } from '@/features/auth/protected-area';
 import { useAuth } from '@/features/auth/auth-context';
+import { webInviteUrl } from '@/features/auth/invite-token';
+import { sendStudentInviteEmail, studentInviteEmailEnabled, tokenFromInviteUrl } from '@/features/auth/student-invite-delivery';
 import { createInviteRequestId, createStudentInvite, reissueStudentInvite } from './student-service';
 import { getSupabaseClient } from '@/lib/supabase';
 
@@ -58,7 +60,7 @@ function InviteForm() {
         return;
       }
       const url = Platform.OS === 'web' && typeof window !== 'undefined'
-        ? `${window.location.origin}/accept-invite?token=${encodeURIComponent(result.token)}`
+        ? webInviteUrl(window.location.origin, result.token)
         : Linking.createURL('accept-invite', { queryParams: { token: result.token } });
       setInviteUrl(url);
       setMessage('Convite criado. Compartilhe o link com o aluno. Ele vence em sete dias e só pode ser usado uma vez.');
@@ -77,7 +79,7 @@ function InviteForm() {
     try {
       const invitation = await reissueStudentInvite(client, studentId);
       const url = Platform.OS === 'web' && typeof window !== 'undefined'
-        ? `${window.location.origin}/accept-invite?token=${encodeURIComponent(invitation.token)}`
+        ? webInviteUrl(window.location.origin, invitation.token)
         : Linking.createURL('accept-invite', { queryParams: { token: invitation.token } });
       setInviteUrl(url);
       setMessage('Novo link criado. O convite anterior foi revogado; este vence em sete dias e só pode ser usado uma vez.');
@@ -106,6 +108,17 @@ function InviteForm() {
     }
   }
 
+  async function sendEmail() {
+    const token = tokenFromInviteUrl(inviteUrl);
+    if (!token || !session?.access_token || busy) return;
+    setBusy(true); setMessage('');
+    try {
+      await sendStudentInviteEmail(token, session.access_token);
+      setMessage('Convite enviado ao e-mail cadastrado. A nova conta deverá confirmar o endereço.');
+    } catch { setMessage('O envio falhou. Aguarde um minuto e tente novamente, ou reemita o convite para compartilhar em privado.'); }
+    finally { setBusy(false); }
+  }
+
   return (
     <SafeAreaView style={styles.page}>
       <View style={styles.content}>
@@ -123,6 +136,7 @@ function InviteForm() {
         {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
         {studentId ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void issueNewLink()} style={[styles.shareButton, busy && styles.disabled]}><Text style={styles.shareText}>{busy ? 'Aguarde…' : 'Reemitir link e revogar o anterior'}</Text></Pressable> : null}
         {inviteUrl ? <View style={styles.linkCard}><Text style={styles.linkLabel}>Link para compartilhar</Text><Text selectable style={styles.link}>{inviteUrl}</Text><Pressable accessibilityRole="button" onPress={() => void shareInvite()} style={styles.shareButton}><Text style={styles.shareText}>Compartilhar convite</Text></Pressable></View> : null}
+        {inviteUrl && studentInviteEmailEnabled ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void sendEmail()} style={styles.shareButton}><Text style={styles.shareText}>Enviar convite por e-mail</Text></Pressable> : null}
       </View>
     </SafeAreaView>
   );

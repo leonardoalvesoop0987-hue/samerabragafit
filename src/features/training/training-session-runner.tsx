@@ -22,6 +22,12 @@ import {
 } from './training-session-offline';
 import { openTrainingSessionStorage } from './training-session-sqlite';
 
+async function registerStart(client: SupabaseClient, draft: TrainingSessionDraft) {
+  const { error } = await client.rpc('start_training_session', { client_session_id: draft.sessionId,
+    target_routine: draft.routineId, target_version: draft.routineVersionId, started_at: draft.startedAt });
+  if (error) throw error;
+}
+
 export function TrainingSessionRunner({ userId, routine, client, offline }: {
   userId: string;
   routine: StudentTrainingRoutine | null;
@@ -36,7 +42,9 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [previewSetId, setPreviewSetId] = useState('');
+  const [finishReview, setFinishReview] = useState<'completed' | 'partial' | null>(null);
   const draftRef = useRef<TrainingSessionDraft | null>(null);
+  const finishingRef = useRef(false);
 
   function setCurrent(next: TrainingSessionDraft | null) {
     draftRef.current = next;
@@ -66,7 +74,7 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
     if (!draftSessionId || draftStatus !== 'active' || !storage) return;
     const interval = setInterval(() => {
       const current = draftRef.current;
-      if (!current || current.status !== 'active') return;
+      if (finishingRef.current || !current || current.status !== 'active') return;
       const checkpoint = { ...current, activeDurationSeconds: current.activeDurationSeconds + 1, lastResumedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       setCurrent(checkpoint);
       void storage.saveDraft(userId, checkpoint).catch(() => setError('O progresso ainda está na memória. Tente novamente para gravá-lo no aparelho.'));
@@ -100,6 +108,14 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
     setNotice('');
     try {
       const next = createTrainingSessionDraft(userId, routine);
+      if (client && !offline) {
+        try { await registerStart(client, next); }
+        catch (e) {
+          if (e && typeof e === 'object' && 'code' in e && ['40001','42501','22023'].includes(String(e.code))) {
+            throw new Error('Este treino já está em andamento em outro aparelho ou a ficha foi atualizada. Atualize os treinos antes de iniciar.');
+          }
+        }
+      }
       await storage.saveDraft(userId, next);
       setCurrent(next);
     } catch (startError) {
@@ -108,6 +124,12 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    const current = draftRef.current;
+    if (!client || offline || !current || !['active','paused'].includes(current.status)) return;
+    void registerStart(client, current).catch(() => undefined);
+  }, [client, offline, draft?.sessionId, draft?.status]);
 
   async function updateSet(setId: string, patch: Parameters<typeof updateTrainingSessionSet>[2]) {
     const current = draftRef.current;
@@ -153,6 +175,7 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
   async function finish(partial: boolean) {
     const current = draftRef.current;
     if (!current || !storage) return;
+    finishingRef.current = true;
     setBusy(true);
     setError('');
     setNotice('');
@@ -169,6 +192,7 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
     } catch (finishError) {
       setError(finishError instanceof Error ? finishError.message : 'Não foi possível concluir o treino.');
     } finally {
+      finishingRef.current = false;
       setBusy(false);
     }
   }
@@ -236,7 +260,7 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
         {draft?.status === 'synced' ? <Text style={styles.body}>Seu resultado e feedback foram sincronizados.</Text> : null}
         {pendingCount > 0 ? <Text style={styles.body}>{pendingCount} sessão(ões) aguardando rede ou revisão.</Text> : null}
         {routine ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void start()} style={styles.primary}>
-          <Text style={styles.primaryText}>{busy ? 'Preparando…' : 'Iniciar treino offline'}</Text>
+          <Text style={styles.primaryText}>{busy ? 'Preparando…' : offline ? 'Iniciar treino offline' : 'Iniciar treino'}</Text>
         </Pressable> : null}
         {pendingCount > 0 ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void syncNow()} style={styles.secondary}><Text style={styles.secondaryText}>Sincronizar sessões</Text></Pressable> : null}
         {notice ? <Text accessibilityRole="status" style={styles.notice}>{notice}</Text> : null}
@@ -283,12 +307,14 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
               <Text style={styles.setTitle}>{set.position}. {set.exerciseName}, série {set.setNumber}</Text>
               <Text style={styles.bodySmall}>{set.prescribedReps}{set.prescribedLoad ? ` · ${set.prescribedLoad}` : ''}</Text>
             </View>
+            {set.setNumber === 1 && set.observation ? <Text style={styles.body}>Observação para este aluno: {set.observation}</Text> : null}
             {set.setNumber === 1 ? (
               <ExerciseDemonstration
                 name={set.exerciseName}
-                provider={item?.mediaProvider}
-                url={item?.mediaUrl}
-                videoId={item?.mediaVideoId}
+                provider={set.mediaProvider ?? item?.mediaProvider}
+                url={set.mediaUrl ?? item?.mediaUrl}
+                videoId={set.mediaVideoId ?? item?.mediaVideoId}
+                showGif={(set.demonstrationKind ?? item?.demonstrationKind) !== 'none'}
                 expanded={previewSetId === set.setId}
                 onToggle={() => setPreviewSetId(previewSetId === set.setId ? '' : set.setId)}
               />
@@ -315,12 +341,19 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
       <Text style={styles.fieldLabel}>Comentário para a personal</Text>
       <TextInput accessibilityLabel="Comentário para a personal" multiline onChangeText={(studentNote) => void updateFeedback({ studentNote: studentNote.slice(0, 2000) })} placeholder="Como você se sentiu neste treino?" placeholderTextColor={colors.muted} style={[styles.input, styles.noteInput]} value={draft.studentNote} />
 
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void finish(false)} style={[styles.primary, busy && styles.disabled]}>
-        <Text style={styles.primaryText}>{busy ? 'Salvando…' : 'Concluir treino'}</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void finish(true)} style={[styles.secondary, busy && styles.disabled]}>
-        <Text style={styles.secondaryText}>Salvar como parcial</Text>
-      </Pressable>
+      {finishReview ? <>
+        <Text style={styles.title}>Resumo do treino</Text>
+        <Text style={styles.body}>{draft.title} · {draft.sets.filter((s) => s.completed).length} de {draft.sets.length} séries</Text>
+        <Text style={styles.body}>{finishReview === 'partial' ? 'Finalização parcial' : 'Treino concluído'}</Text>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void finish(finishReview === 'partial')} style={styles.primary}>
+          <Text style={styles.primaryText}>{busy ? 'Salvando…' : 'Confirmar finalização'}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => setFinishReview(null)} style={styles.secondary}><Text style={styles.secondaryText}>Voltar ao treino</Text></Pressable>
+      </> : <>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => setFinishReview(draft.sets.every(s => s.completed) ? 'completed' : 'partial')} style={styles.primary}>
+          <Text style={styles.primaryText}>Finalizar treino</Text>
+        </Pressable>
+      </>}
       {pendingCount > 0 ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void syncNow()} style={styles.secondary}><Text style={styles.secondaryText}>Sincronizar sessões anteriores</Text></Pressable> : null}
       {notice ? <Text accessibilityRole="status" style={styles.notice}>{notice}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}

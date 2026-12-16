@@ -19,6 +19,11 @@ export type TrainingSessionSet = {
   actualLoad: string;
   actualRestSeconds: number;
   completed: boolean;
+  observation?: string;
+  mediaProvider?: 'youtube' | 'mp4' | null;
+  mediaUrl?: string | null;
+  mediaVideoId?: string | null;
+  demonstrationKind?: 'gif' | 'none' | 'media';
 };
 
 export type TrainingSessionDraft = {
@@ -110,7 +115,7 @@ export async function loadTrainingSessionForResume(storage: TrainingSessionStora
   };
 }
 
-function uuid() {
+export function createTrainingId() {
   const cryptoApi = globalThis.crypto;
   if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
   const bytes = new Uint8Array(16);
@@ -121,6 +126,8 @@ function uuid() {
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
+
+const uuid = createTrainingId;
 
 function timestamp(value: Date | string) {
   const date = typeof value === 'string' ? new Date(value) : value;
@@ -150,6 +157,11 @@ export function createTrainingSessionDraft(userId: string, routine: StudentTrain
     actualLoad: '',
     actualRestSeconds: 0,
     completed: false,
+    observation: item.observation ?? '',
+    mediaProvider: item.mediaProvider,
+    mediaUrl: item.mediaUrl,
+    mediaVideoId: item.mediaVideoId,
+    demonstrationKind: item.demonstrationKind,
   })));
   if (!sets.length) throw new Error('A versão publicada não contém séries para executar.');
   return {

@@ -67,5 +67,5 @@ it('returns a recovery link to the owner without initiating an email', async () 
   expect(generateLink).toHaveBeenCalledWith({
     type: 'recovery', email: 'aluna@example.test',
   });
-  expect(await response.json()).toEqual({ link: 'https://samera.example.test/auth/callback?next=%2Freset-password&type=recovery&token_hash=test-token-hash' });
+  expect(await response.json()).toEqual({ link: 'https://samera.example.test/auth/callback?next=%2Freset-password#type=recovery&token_hash=test-token-hash' });
 });

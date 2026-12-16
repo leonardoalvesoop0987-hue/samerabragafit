@@ -23,8 +23,7 @@ export function PrivateAreaScreen({ title }: { title: string }) {
       <View style={styles.content}>
         <Text style={styles.eyebrow}>ÁREA PRIVADA</Text>
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.body}>Sua conta está confirmada. Este módulo depende dos dados do servidor de teste, então a área de demonstração não aparece aqui.</Text>
-        <Text style={styles.body}>Nenhuma ficha fictícia será mostrada na sua sessão.</Text>
+        <Text style={styles.body}>Esta área ainda não está disponível. Volte mais tarde ou fale com a Sâmera.</Text>
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <Pressable accessibilityRole="button" onPress={() => void exit()} style={styles.button}>
           <Text style={styles.buttonText}>Sair da conta</Text>

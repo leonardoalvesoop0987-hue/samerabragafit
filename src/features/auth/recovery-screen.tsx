@@ -1,19 +1,28 @@
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/constants/theme';
 import { getSupabaseClient } from '@/lib/supabase';
+import { hasPendingInviteToken } from './invite-token';
+
+function ReturnToInvite() {
+  if (!hasPendingInviteToken()) return null;
+  return <Pressable accessibilityRole="button" onPress={() => router.replace('/accept-invite')} style={styles.back}>
+    <Text style={styles.back}>Voltar ao convite</Text>
+  </Pressable>;
+}
 
 export function ForgotPasswordScreen() {
-  if (Platform.OS === 'web') {
+  if (process.env.EXPO_PUBLIC_AUTH_EMAIL_ENABLED !== 'true') {
     return (
       <View style={styles.page}>
         <Link href="/login" style={styles.back}>Voltar ao acesso</Link>
         <Text style={styles.title}>Recuperar acesso</Text>
-        <Text style={styles.body}>Peça à consultoria um link individual para escolher uma senha nova. Tenha em mãos o endereço de e-mail cadastrado.</Text>
+        <Text style={styles.body}>Peça à consultoria um link individual para escolher uma senha nova. Tenha em mãos o endereço de e-mail cadastrado. Para a conta da titular, procure a administração autorizada.</Text>
         <Link href="/help" style={styles.back}>Ver canais de atendimento</Link>
+        <ReturnToInvite />
       </View>
     );
   }
@@ -64,18 +73,21 @@ function EmailRecoveryForm() {
         <Text style={styles.buttonText}>{submitting ? 'Enviando…' : 'Enviar instruções'}</Text>
       </Pressable>
       {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
+      <ReturnToInvite />
     </View>
   );
 }
 
 export function ResetPasswordScreen() {
   const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [updated, setUpdated] = useState(false);
 
   async function updatePassword() {
-    if (password.length < 10) {
-      setMessage('Use uma senha com pelo menos 10 caracteres.');
+    if (password.length < 10 || password !== confirmation) {
+      setMessage('Confirme uma senha com pelo menos 10 caracteres.');
       return;
     }
     const client = getSupabaseClient();
@@ -90,7 +102,10 @@ export function ResetPasswordScreen() {
         setMessage('O link venceu ou não é válido. Peça uma nova recuperação de acesso.');
         return;
       }
-      setMessage('Senha atualizada. Você já pode entrar com a nova senha.');
+      await client.auth.signOut({ scope: 'local' });
+      setPassword(''); setConfirmation('');
+      setUpdated(true);
+      setMessage('Senha atualizada. Entre com a nova senha. A verificação em duas etapas permanece ativa.');
     } catch {
       setMessage('Não foi possível conectar agora. Tente novamente mais tarde.');
     } finally {
@@ -104,10 +119,13 @@ export function ResetPasswordScreen() {
       <Text style={styles.body}>Use pelo menos 10 caracteres.</Text>
       <Text style={styles.label}>Nova senha</Text>
       <TextInput autoCapitalize="none" autoComplete="new-password" onChangeText={setPassword} placeholder="Nova senha" placeholderTextColor={colors.muted} secureTextEntry style={styles.input} value={password} />
+      <Text style={styles.label}>Confirmar senha</Text>
+      <TextInput accessibilityLabel="Confirmar senha" autoCapitalize="none" autoComplete="new-password" onChangeText={setConfirmation} secureTextEntry style={styles.input} value={confirmation} />
       <Pressable accessibilityRole="button" disabled={submitting} onPress={() => void updatePassword()} style={[styles.button, submitting && styles.disabled]}>
         <Text style={styles.buttonText}>{submitting ? 'Salvando…' : 'Salvar senha'}</Text>
       </Pressable>
       {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
+      {updated ? <ReturnToInvite /> : null}
       <Link href="/login" style={styles.back}>Ir para o acesso</Link>
     </View>
   );

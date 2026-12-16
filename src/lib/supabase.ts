@@ -77,6 +77,13 @@ let client: SupabaseClient | null = null;
 export function getSupabaseClient(): SupabaseClient | null {
   if (!isSupabaseConfigured) return null;
   client ??= createClient(supabaseUrl, supabasePublishableKey, {
+    global: {
+      fetch: (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        const privateIntake = /\/rest\/v1\/(student_intake_profiles|workspace_intake_settings|student_access_requests|rpc\/save_my_student_intake)(?:\?|$)/.test(url);
+        return fetch(input, privateIntake ? { ...init, cache: 'no-store' } : init);
+      },
+    },
     auth: {
       storage: secureStorage,
       autoRefreshToken: true,

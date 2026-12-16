@@ -47,6 +47,7 @@ it('creates a student account only after checking the token, email and invitatio
   expect(from).toHaveBeenCalledWith('student_invites');
   expect(query.eq).toHaveBeenCalledWith('token_hash', createHash('sha256').update(invite.token).digest('hex'));
   expect(query.eq).toHaveBeenCalledWith('email', invite.email);
+  expect(query.eq).toHaveBeenCalledWith('delivery_mode', 'assisted');
   expect(query.gt).toHaveBeenCalledWith('expires_at', expect.any(String));
   expect(query.is).toHaveBeenCalledWith('accepted_at', null);
   expect(query.is).toHaveBeenCalledWith('revoked_at', null);

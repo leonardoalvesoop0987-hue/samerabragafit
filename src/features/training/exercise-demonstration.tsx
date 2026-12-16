@@ -14,6 +14,7 @@ type DemonstrationProps = {
   url?: string | null;
   videoId?: string | null;
   unavailableMessage?: string;
+  showGif?: boolean;
 };
 
 function GifPreview({ gif, name }: { gif: ExerciseGif; name: string }) {
@@ -46,15 +47,15 @@ function GifPreview({ gif, name }: { gif: ExerciseGif; name: string }) {
   );
 }
 
-export function ExerciseDemonstration({ name, expanded, onToggle, provider, url, videoId, unavailableMessage }: DemonstrationProps) {
-  const gif = findExerciseGif(name);
+export function ExerciseDemonstration({ name, expanded, onToggle, provider, url, videoId, unavailableMessage, showGif = true }: DemonstrationProps) {
+  const gif = showGif ? findExerciseGif(name) : undefined;
   const hasVideo = Boolean(url && (provider === 'mp4' || (provider === 'youtube' && videoId)));
 
   if (!hasVideo && !gif) {
     return unavailableMessage ? <Text style={styles.muted}>{unavailableMessage}</Text> : null;
   }
 
-  const label = expanded ? 'Fechar demonstração' : 'Ver demonstração';
+  const label = expanded ? 'Fechar demonstração' : hasVideo ? 'Ver vídeo do exercício' : 'Ver GIF do exercício';
 
   return (
     <View style={styles.preview}>
@@ -78,7 +79,16 @@ export function ExerciseDemonstration({ name, expanded, onToggle, provider, url,
 
 const styles = StyleSheet.create({
   preview: { gap: spacing.xs },
-  button: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: spacing.sm },
+  button: {
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    backgroundColor: '#F1E9FA',
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: radius.sm,
+  },
   buttonText: { color: colors.purpleDark, fontSize: 14, fontWeight: '700' },
   image: { width: '100%', maxWidth: 440, aspectRatio: 4 / 3, backgroundColor: colors.surface, borderRadius: radius.sm },
   portrait: { maxWidth: 230, aspectRatio: 3 / 4 },

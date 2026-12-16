@@ -112,6 +112,7 @@ export function PrivacyScreen() {
       <AccountMessage kind="success">{notice}</AccountMessage>
       <AccountPanel title="Aviso resumido">
         <Text style={accountStyles.body}>A conta pode registrar dados de acesso e perfil, vínculo com a consultoria, treinos, feedbacks e faturas.</Text>
+        <Text style={accountStyles.body}>A ficha inicial é opcional. Você pode corrigir ou limpar suas respostas em Perfil → Ficha inicial. A consultoria deve informar a finalidade, o prazo de retenção e a base legal antes de habilitar a coleta.</Text>
         <Text style={accountStyles.muted}>O pedido de exclusão inicia uma análise. A consultoria deve confirmar o que pode ser apagado e o que precisa permanecer por obrigação de retenção. A política completa ainda precisa ser publicada pela titular da consultoria.</Text>
         <AccountAction label="Falar com a consultoria" detail="Perguntar sobre uso, retenção ou acesso aos dados" onPress={() => router.push('/help')} />
       </AccountPanel>

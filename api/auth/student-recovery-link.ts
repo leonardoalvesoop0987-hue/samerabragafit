@@ -43,8 +43,7 @@ export default {
       redirect.searchParams.set('next', '/reset-password');
       const link = await admin.auth.admin.generateLink({ type: 'recovery', email: target.user.email });
       if (link.error || !link.data.properties?.hashed_token) return jsonResponse({ error: 'recovery_unavailable' }, 503);
-      redirect.searchParams.set('type', 'recovery');
-      redirect.searchParams.set('token_hash', link.data.properties.hashed_token);
+      redirect.hash = new URLSearchParams({ type: 'recovery', token_hash: link.data.properties.hashed_token }).toString();
       return jsonResponse({ link: redirect.toString() });
     } catch {
       return jsonResponse({ error: 'service_unavailable' }, 503);

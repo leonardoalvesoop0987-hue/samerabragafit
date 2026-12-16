@@ -4,12 +4,12 @@ const CACHE_NAME = `${CACHE_PREFIX}${BUILD_ID}`;
 const APP_SHELL = ['/', '/training', '/manifest.webmanifest'];
 const STATIC_ASSET = /\.(?:js|css|mjs|wasm|woff2?|ttf|otf|png|jpe?g|webp|svg|ico)$/i;
 const PUSH_PATHS = new Set(['/training', '/student-invoices', '/assessments', '/feedbacks', '/privacy', '/notifications']);
+const allowedPushPath = (path) => typeof path === 'string' && (PUSH_PATHS.has(path) ||
+  /^\/training-session-detail\?sessionId=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(path));
 
 function isOfflineNavigation(pathname) {
   return pathname === '/'
-    || pathname === '/training'
-    || pathname === '/demo'
-    || pathname.startsWith('/demo/');
+    || pathname === '/training';
 }
 
 self.addEventListener('install', (event) => {
@@ -40,7 +40,7 @@ self.addEventListener('push', (event) => {
       const parsed = event.data?.json();
       if (parsed && typeof parsed === 'object') data = parsed;
     } catch { data = {}; }
-    const route = PUSH_PATHS.has(data.route) ? data.route : '/notifications';
+    const route = allowedPushPath(data.route) ? data.route : '/notifications';
     const notificationId = typeof data.notificationId === 'string' && /^[0-9a-f-]{36}$/i.test(data.notificationId)
       ? data.notificationId
       : '';
@@ -57,7 +57,7 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const route = PUSH_PATHS.has(event.notification.data?.route)
+  const route = allowedPushPath(event.notification.data?.route)
     ? event.notification.data.route
     : '/notifications';
   const target = new URL(route, self.location.origin);
@@ -105,7 +105,7 @@ self.addEventListener('fetch', (event) => {
       } catch {
         const cached = await caches.match(request);
         if (cached) return cached;
-        return url.pathname === '/' || url.pathname === '/demo' || url.pathname.startsWith('/demo/')
+        return url.pathname === '/'
           ? (await caches.match('/')) || Response.error()
           : Response.error();
       }
