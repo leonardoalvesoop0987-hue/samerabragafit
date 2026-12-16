@@ -6,6 +6,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { colors, radius, spacing } from '@/constants/theme';
 import { getSupabaseClient } from '@/lib/supabase';
 import { hasPendingInviteToken } from './invite-token';
+import { useAuth } from './auth-context';
 
 function ReturnToInvite() {
   if (!hasPendingInviteToken()) return null;
@@ -79,6 +80,7 @@ function EmailRecoveryForm() {
 }
 
 export function ResetPasswordScreen() {
+  const { session, isLoading } = useAuth();
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [message, setMessage] = useState('');
@@ -102,10 +104,10 @@ export function ResetPasswordScreen() {
         setMessage('O link venceu ou não é válido. Peça uma nova recuperação de acesso.');
         return;
       }
+      setUpdated(true);
       await client.auth.signOut({ scope: 'local' });
       setPassword(''); setConfirmation('');
-      setUpdated(true);
-      setMessage('Senha atualizada. Entre com a nova senha. A verificação em duas etapas permanece ativa.');
+      setMessage('Senha atualizada. Entre com a nova senha.');
     } catch {
       setMessage('Não foi possível conectar agora. Tente novamente mais tarde.');
     } finally {
@@ -113,10 +115,17 @@ export function ResetPasswordScreen() {
     }
   }
 
+  if (isLoading && !updated) return <View style={styles.page}><Text style={styles.body}>Conferindo seu acesso…</Text></View>;
+  if (!session && !updated) return <View style={styles.page}>
+    <Text style={styles.title}>Recuperar acesso</Text>
+    <Text style={styles.body}>Abra um link de recuperação válido para escolher uma senha nova.</Text>
+    <Link href="/forgot-password" style={styles.back}>Pedir novo link</Link>
+    <Link href="/login" style={styles.back}>Ir para o acesso</Link>
+  </View>;
   return (
     <View style={styles.page}>
       <Text style={styles.title}>Escolha uma senha nova</Text>
-      <Text style={styles.body}>Use pelo menos 10 caracteres.</Text>
+      <Text style={styles.body}>Use pelo menos 10 caracteres. Ao salvar, a sessão neste aparelho será encerrada.</Text>
       <Text style={styles.label}>Nova senha</Text>
       <TextInput autoCapitalize="none" autoComplete="new-password" onChangeText={setPassword} placeholder="Nova senha" placeholderTextColor={colors.muted} secureTextEntry style={styles.input} value={password} />
       <Text style={styles.label}>Confirmar senha</Text>

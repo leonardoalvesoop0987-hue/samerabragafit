@@ -1,10 +1,9 @@
 import * as Linking from 'expo-linking';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/constants/theme';
-import { getCoachMfaState } from '@/features/auth/coach-mfa';
 import { useAuth } from './auth-context';
 import { getSupabaseClient } from '@/lib/supabase';
 import { signInWithSharedInvite } from './shared-invite';
@@ -40,8 +39,7 @@ export default function AcceptStaffInviteScreen() {
         setMessage('O convite foi aceito, mas o acesso da equipe ainda não foi confirmado. Tente novamente.');
         return;
       }
-      const mfaState = await getCoachMfaState(client);
-      router.replace(mfaState === 'ready' ? '/(coach)' : mfaState === 'setup-required' ? '/mfa-enroll' : '/mfa-challenge');
+      router.replace('/painel' as Href);
     } catch {
       attempted.current = false;
       setMessage('Não foi possível concluir o convite. Confira a rede e tente novamente.');
@@ -87,7 +85,7 @@ export default function AcceptStaffInviteScreen() {
       <View style={styles.heading}>
         <Text style={styles.eyebrow}>CONVITE DA EQUIPE</Text>
         <Text style={styles.title}>Ative o acesso profissional</Text>
-        <Text style={styles.body}>Use o endereço cadastrado no convite e a senha atual se já tem uma conta. O acesso à equipe exige autenticação multifator.</Text>
+        <Text style={styles.body}>Use o endereço cadastrado no convite e a senha atual se já tem uma conta.</Text>
       </View>
       {!session ? <>
         <Text style={styles.label}>Nome completo</Text>

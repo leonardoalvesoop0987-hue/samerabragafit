@@ -1,5 +1,5 @@
 import { CoachDashboardScreen } from '@/features/account/coach-overview-screens';
 
-export default function CoachHome() {
+export default function CoachDashboard() {
   return <CoachDashboardScreen />;
 }

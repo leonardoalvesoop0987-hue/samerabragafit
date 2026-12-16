@@ -1,3 +1,6 @@
 import PublicWelcomeScreen from '@/features/auth/public-welcome-screen';
+import { AccountEntry } from '@/features/auth/account-entry';
 
-export default PublicWelcomeScreen;
+export default function Index() {
+  return <AccountEntry><PublicWelcomeScreen /></AccountEntry>;
+}

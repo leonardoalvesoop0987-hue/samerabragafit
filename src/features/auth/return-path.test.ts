@@ -31,3 +31,20 @@ describe('safeEmailCallbackPath', () => {
     expect(safeEmailCallbackPath('/notifications')).toBeNull();
   });
 });
+
+describe('destinos de entrada', () => {
+  it('aceita somente rotas permitidas para a área', () => {
+    expect(safePostLoginPath('/painel', 'coach')).toBe('/painel');
+    expect(safePostLoginPath('/hoje', 'student')).toBe('/hoje');
+    expect(safePostLoginPath('/training', 'student')).toBe('/training');
+    expect(safePostLoginPath('/painel', 'student')).toBeNull();
+    expect(safePostLoginPath('/hoje', 'coach')).toBeNull();
+  });
+
+  it('recusa destinos externos e parâmetros com credenciais', () => {
+    for (const path of ['//example.test', 'https://example.test', '/training?token=secret', '/training#token']) {
+      expect(safePostLoginPath(path, 'student')).toBeNull();
+      expect(safeEmailCallbackPath(path)).toBeNull();
+    }
+  });
+});

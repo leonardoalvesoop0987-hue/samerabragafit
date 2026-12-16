@@ -23,7 +23,7 @@ select set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001
 select set_config('request.jwt.claim.email', 'owner@example.test', true);
 select set_config('request.jwt.claim.aal', 'aal1', true);
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner@example.test","aal":"aal1"}', true);
-select is((select count(*)::integer from public.students), 0, 'proprietária sem MFA não lê dados da consultoria');
+select is((select count(*)::integer from public.students), 2, 'proprietária com aal1 lê os alunos do próprio espaço');
 select set_config('request.jwt.claim.aal', 'aal2', true);
 select set_config('request.jwt.claims', '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner@example.test","aal":"aal2"}', true);
 select is((select count(*)::integer from public.students), 2, 'proprietária lê alunos do próprio espaço');

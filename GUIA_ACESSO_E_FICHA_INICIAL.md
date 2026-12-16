@@ -4,7 +4,7 @@
 
 1. Um administrador autorizado confere no Supabase Auth o e-mail da conta já vinculada como titular da consultoria. Confirme a identidade e o canal privado com a Sâmera. Se o e-mail estiver incorreto, trate a alteração no usuário existente após essa verificação.
 2. Se ela já definiu a senha, pode entrar em [Sâmera Braga Treinos](https://samera-braga-treinos.vercel.app/login). Caso o link anterior tenha vencido ou sido usado, emita um link de recuperação para o mesmo usuário.
-3. A Sâmera abre o link recebido em privado, escolhe a senha e entra. No primeiro acesso, cadastra o autenticador TOTP e confirma o código de seis dígitos. Confira as telas Alunos e Montar treino após concluir o MFA.
+3. A Sâmera abre o link recebido em privado, escolhe a senha e entra. Confira as telas Alunos e Montar treino após entrar.
 
 Em uma máquina Windows autorizada, com as variáveis de servidor carregadas de um ambiente privado, o administrador pode executar
 
@@ -14,7 +14,7 @@ node scripts/issue-owner-recovery.mjs
 
 O script pede o ID do usuário, confere o vínculo de titular e exige confirmação de identidade antes de gerar o link. O link de uso único vai para a área de transferência do Windows. Envie pelo canal verificado e limpe a área de transferência. Não registre o link em arquivos, logs, capturas ou mensagens públicas. A chave `SUPABASE_SERVICE_ROLE_KEY` deve ficar somente no ambiente privado do administrador. A URL do projeto e `PWA_PUBLIC_URL` devem apontar para os ambientes corretos.
 
-Se a titular perder a senha, repita a recuperação na conta existente. A redefinição preserva os fatores MFA. Se perder o autenticador, o administrador confirma a identidade pelo procedimento da consultoria, revisa os fatores do usuário exato no Auth e remove o fator perdido pelo painel ou pela API administrativa autorizada. Depois, a titular entra, cadastra um novo TOTP e confirma o código. Preserve o ID do usuário e o vínculo `owner_id` da consultoria.
+Se a titular perder a senha, repita a recuperação na conta existente. A redefinição preserva os fatores MFA existentes. A entrada na plataforma aceita a sessão por senha. Preserve o ID do usuário e o vínculo `owner_id` da consultoria.
 
 ## Convites e solicitações
 

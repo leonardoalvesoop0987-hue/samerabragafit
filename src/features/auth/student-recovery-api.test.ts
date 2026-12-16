@@ -43,14 +43,8 @@ function database(isOwner: boolean, linked: boolean) {
 
 beforeEach(() => { jest.clearAllMocks(); });
 
-it('requires an MFA session before consulting private account data', async () => {
-  authenticate('aal1');
-  expect((await requestLink()).status).toBe(403);
-  expect(createAdminClient).not.toHaveBeenCalled();
-});
-
 it('stops when the active student does not belong to the owner', async () => {
-  authenticate('aal2');
+  authenticate('aal1');
   const { query, generateLink } = database(true, false);
   expect((await requestLink()).status).toBe(404);
   expect(query.eq).toHaveBeenCalledWith('workspace_id', 'workspace-id');
@@ -58,7 +52,7 @@ it('stops when the active student does not belong to the owner', async () => {
 });
 
 it('returns a recovery link to the owner without initiating an email', async () => {
-  authenticate('aal2');
+  authenticate('aal1');
   const { generateLink, getUserById } = database(true, true);
   const response = await requestLink();
   expect(response.status).toBe(200);
@@ -68,4 +62,19 @@ it('returns a recovery link to the owner without initiating an email', async () 
     type: 'recovery', email: 'aluna@example.test',
   });
   expect(await response.json()).toEqual({ link: 'https://samera.example.test/auth/callback?next=%2Freset-password#type=recovery&token_hash=test-token-hash' });
+});
+
+it('rejects a missing session before querying the workspace', async () => {
+  const response = await endpoint.fetch(new Request('https://samera.example.test/api/auth/student-recovery-link', {
+    method: 'POST', body: JSON.stringify({ studentId }),
+  }));
+  expect(response.status).toBe(401);
+  expect(createAdminClient).not.toHaveBeenCalled();
+});
+
+it('rejects team members and students without an owned workspace', async () => {
+  authenticate('aal1');
+  const { generateLink } = database(false, true);
+  expect((await requestLink()).status).toBe(403);
+  expect(generateLink).not.toHaveBeenCalled();
 });

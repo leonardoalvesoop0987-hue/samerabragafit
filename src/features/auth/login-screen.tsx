@@ -1,4 +1,4 @@
-import { Link, router, useLocalSearchParams } from 'expo-router';
+import { Link } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -14,14 +14,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '@/components/brand-logo';
 import { colors, radius, spacing } from '@/constants/theme';
-import { resolveAccountArea } from '@/features/auth/account-area';
-import { getCoachMfaState } from '@/features/auth/coach-mfa';
-import { safePostLoginPath } from '@/features/auth/return-path';
-import { clearTrainingDataForAccount } from '@/features/training/training-session-sqlite';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 
 export function LoginScreen() {
-  const params = useLocalSearchParams<{ returnTo?: string | string[] }>();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -49,20 +44,7 @@ export function LoginScreen() {
         return;
       }
 
-      const area = await resolveAccountArea(client, data.user.id);
-      if (area === 'coach') {
-        const returnTo = safePostLoginPath(typeof params.returnTo === 'string' ? params.returnTo : null, area);
-        const mfaState = await getCoachMfaState(client);
-        if (mfaState === 'ready') router.replace(returnTo ?? '/(coach)');
-        else router.replace({ pathname: mfaState === 'setup-required' ? '/mfa-enroll' : '/mfa-challenge', params: returnTo ? { next: returnTo } : {} });
-      } else if (area === 'student') {
-        const returnTo = safePostLoginPath(typeof params.returnTo === 'string' ? params.returnTo : null, area);
-        router.replace(returnTo ?? '/(student)');
-      } else {
-        await clearTrainingDataForAccount(data.user.id);
-        await client.auth.signOut();
-        setMessage('Esta conta ainda não está vinculada à consultoria. Fale com a Sâmera.');
-      }
+      // The auth provider resolves the account area and the entry route handles navigation.
     } catch {
       setMessage('Não foi possível conectar agora. Confira a rede e tente novamente.');
     } finally {

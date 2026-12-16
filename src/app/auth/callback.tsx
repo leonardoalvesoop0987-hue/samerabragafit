@@ -1,15 +1,13 @@
 import type { EmailOtpType } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text } from 'react-native';
 
 import { colors, spacing } from '@/constants/theme';
-import { resolveAccountArea } from '@/features/auth/account-area';
 import { useAuth } from '@/features/auth/auth-context';
-import { getCoachMfaState } from '@/features/auth/coach-mfa';
 import { hasPendingInviteToken } from '@/features/auth/invite-token';
-import { safeEmailCallbackPath } from '@/features/auth/return-path';
+import { safeEmailCallbackPath, safePostLoginPath } from '@/features/auth/return-path';
 import { getSupabaseClient } from '@/lib/supabase';
 
 export default function AuthCallback() {
@@ -77,6 +75,10 @@ export default function AuthCallback() {
         return;
       }
       if (next === '/reset-password') {
+        if (otpType && otpType !== 'recovery') {
+          setMessage('Este link não é válido para redefinir a senha. Peça outro link.');
+          return;
+        }
         router.replace('/reset-password');
         return;
       }
@@ -106,7 +108,7 @@ export default function AuthCallback() {
           setMessage('O convite foi aceito, mas não foi possível atualizar o acesso. Confira a rede e tente novamente.');
           return;
         }
-        router.replace('/(student)');
+        router.replace('/hoje' as Href);
         return;
       }
       if (next === '/accept-staff-invite') {
@@ -131,8 +133,7 @@ export default function AuthCallback() {
             setMessage('O convite foi aceito, mas o vínculo da equipe ainda não foi confirmado. Confira a rede.');
             return;
           }
-          const mfaState = await getCoachMfaState(client);
-          router.replace(mfaState === 'ready' ? '/(coach)' : mfaState === 'setup-required' ? '/mfa-enroll' : '/mfa-challenge');
+          router.replace('/painel' as Href);
         } catch {
           setMessage('O convite foi aceito, mas não foi possível atualizar o acesso. Confira a rede e tente novamente.');
         }
@@ -148,15 +149,12 @@ export default function AuthCallback() {
       }
 
       try {
-        const area = await resolveAccountArea(client, user.id);
+        const area = await refreshAccountArea(user.id);
         if (!active) return;
         if (area === 'coach') {
-          const mfaState = await getCoachMfaState(client);
-          if (!active) return;
-          if (mfaState === 'ready') router.replace(safeNext ?? '/(coach)');
-          else router.replace({ pathname: mfaState === 'setup-required' ? '/mfa-enroll' : '/mfa-challenge', params: safeNext ? { next: safeNext } : {} });
+          router.replace((safePostLoginPath(safeNext, area) ?? '/painel') as Href);
         }
-        else if (area === 'student') router.replace(safeNext ?? '/(student)');
+        else if (area === 'student') router.replace((safePostLoginPath(safeNext, area) ?? '/hoje') as Href);
         else setMessage('A conta ainda não tem vínculo ativo com a consultoria.');
       } catch {
         setMessage('Não foi possível confirmar o vínculo. Confira a rede e tente novamente.');

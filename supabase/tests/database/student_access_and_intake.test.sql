@@ -19,7 +19,7 @@ select set_config('request.jwt.claims','{"sub":"71000000-0000-0000-0000-00000000
 select throws_ok($$select public.save_my_student_intake('{"weight_kg":62.35}',null,false)$$,'42501','Intake is disabled','coleta inicia desativada');
 select throws_ok($$select public.set_workspace_intake_enabled('72000000-0000-0000-0000-000000000001',true)$$,'42501','Operation not permitted','aluna não habilita coleta');
 select set_config('request.jwt.claims','{"sub":"71000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal1"}',true);
-select throws_ok($$select public.set_workspace_intake_enabled('72000000-0000-0000-0000-000000000001',true)$$,'42501','Operation not permitted','titular precisa de MFA');
+select lives_ok($$select public.set_workspace_intake_enabled('72000000-0000-0000-0000-000000000001',true)$$,'titular com aal1 habilita coleta');
 select set_config('request.jwt.claims','{"sub":"71000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal2"}',true);
 select lives_ok($$select public.set_workspace_intake_enabled('72000000-0000-0000-0000-000000000001',true)$$,'titular com MFA habilita');
 select set_config('request.jwt.claims','{"sub":"71000000-0000-0000-0000-000000000002","role":"authenticated","aal":"aal1"}',true);
@@ -33,7 +33,7 @@ select throws_ok($$select public.save_my_student_intake('{"equipment":["invalid"
 select set_config('request.jwt.claims','{"sub":"71000000-0000-0000-0000-000000000003","role":"authenticated","aal":"aal1"}',true);
 select is((select count(*)::integer from public.student_intake_profiles),0,'outra aluna não lê');
 select set_config('request.jwt.claims','{"sub":"71000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal1"}',true);
-select is((select count(*)::integer from public.student_intake_profiles),0,'titular sem MFA não lê');
+select is((select count(*)::integer from public.student_intake_profiles),1,'titular com aal1 lê a ficha do próprio espaço');
 select set_config('request.jwt.claims','{"sub":"71000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal2"}',true);
 select is((select count(*)::integer from public.student_intake_profiles),1,'titular com MFA lê');
 select set_config('request.jwt.claims','{"sub":"71000000-0000-0000-0000-000000000004","role":"authenticated","aal":"aal2"}',true);

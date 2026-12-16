@@ -22,9 +22,9 @@ select set_config('request.jwt.claim.sub', '51000000-0000-0000-0000-000000000001
 select set_config('request.jwt.claim.email', 'coach@example.test', true);
 select set_config('request.jwt.claim.aal', 'aal1', true);
 select set_config('request.jwt.claims', '{"sub":"51000000-0000-0000-0000-000000000001","role":"authenticated","email":"coach@example.test","aal":"aal1"}', true);
-select throws_ok(
-  $$select public.create_training_exercise('52000000-0000-0000-0000-000000000001', 'Agachamento', '')$$,
-  '42501', 'Operation not permitted', 'personal sem MFA não altera o catálogo'
+select lives_ok(
+  $$select public.create_training_exercise('52000000-0000-0000-0000-000000000001', 'Exercício aal1', '')$$,
+  'personal com aal1 altera o catálogo'
 );
 
 select set_config('request.jwt.claim.aal', 'aal2', true);

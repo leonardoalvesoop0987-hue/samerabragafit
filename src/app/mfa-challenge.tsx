@@ -1,3 +1,7 @@
-import { MfaChallengeScreen } from '@/features/auth/mfa-screens';
+import { Redirect, useLocalSearchParams } from 'expo-router';
+import { AccountEntry } from '@/features/auth/account-entry';
 
-export default MfaChallengeScreen;
+export default function MfaChallengeRoute() {
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  return <AccountEntry next={next}><Redirect href="/login" /></AccountEntry>;
+}

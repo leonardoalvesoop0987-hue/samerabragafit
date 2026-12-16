@@ -49,13 +49,13 @@ select set_config('test.settings', (public.update_workspace_settings(
 select is((select name from public.workspaces where id = current_setting('test.settings')::uuid), 'Consultoria de Teste', 'configuração atualiza o nome da consultoria');
 select set_config('request.jwt.claim.aal', 'aal1', true);
 select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner-modules@example.test","aal":"aal1"}', true);
-select throws_ok(
-  $$select public.update_workspace_settings('5a000000-0000-0000-0000-000000000001', 'Nome sem MFA', '', null, null, 'America/Sao_Paulo', false)$$,
-  '42501', 'Workspace or settings permission not found', 'alterar configurações exige MFA'
+select lives_ok(
+  $$select public.update_workspace_settings('5a000000-0000-0000-0000-000000000001', 'Consultoria de Teste', '', null, null, 'America/Sao_Paulo', false)$$,
+  'titular com aal1 altera configurações'
 );
-select throws_ok(
+select lives_ok(
   $$select public.create_staff_invite('5a000000-0000-0000-0000-000000000001', 'newstaff@example.test', 'assistant', array['workspace.read'], repeat('a', 64))$$,
-  '42501', 'Workspace administration permission not found', 'convidar equipe exige MFA'
+  'titular com aal1 convida equipe'
 );
 select set_config('request.jwt.claim.aal', 'aal2', true);
 select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner-modules@example.test","aal":"aal2"}', true);
@@ -90,9 +90,9 @@ select is((public.archive_billing_plan(current_setting('test.plan')::uuid)).acti
 select is((select billing_plan_id::text from public.invoices where id = current_setting('test.invoice')::uuid), current_setting('test.plan'), 'fatura preserva o vínculo com plano arquivado');
 select set_config('request.jwt.claim.aal', 'aal1', true);
 select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner-modules@example.test","aal":"aal1"}', true);
-select throws_ok(
+select lives_ok(
   $$select public.mark_invoice_paid(current_setting('test.invoice')::uuid)$$,
-  '42501', 'Invoice or billing permission not found', 'dar baixa em fatura exige MFA'
+  'titular com aal1 pode dar baixa novamente'
 );
 select set_config('request.jwt.claim.aal', 'aal2', true);
 select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000001","role":"authenticated","email":"owner-modules@example.test","aal":"aal2"}', true);

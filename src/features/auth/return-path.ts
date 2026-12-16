@@ -1,6 +1,15 @@
 import type { AccountArea } from './account-area';
 
 const postLoginRoutes = {
+  '/painel': ['coach'],
+  '/hoje': ['student'],
+  '/training': ['student'],
+  '/students': ['coach'],
+  '/library': ['coach'],
+  '/feedbacks': ['coach'],
+  '/more': ['coach'],
+  '/progress': ['student'],
+  '/profile': ['student'],
   '/student-settings': ['student'],
   '/student-invoices': ['student'],
   '/assessments': ['coach', 'student'],

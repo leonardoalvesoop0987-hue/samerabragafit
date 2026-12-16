@@ -13,7 +13,7 @@ export default function StudentLayout() {
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line },
         sceneStyle: { backgroundColor: colors.canvas },
       }}>
-      <Tabs.Screen name="index" options={{ title: 'Hoje', tabBarLabel: 'Hoje' }} />
+      <Tabs.Screen name="hoje" options={{ title: 'Hoje', tabBarLabel: 'Hoje' }} />
       <Tabs.Screen name="training" options={{ title: 'Treinos', tabBarLabel: 'Treinos' }} />
       <Tabs.Screen name="progress" options={{ title: 'Evolução', tabBarLabel: 'Evolução' }} />
       <Tabs.Screen name="profile" options={{ title: 'Perfil', tabBarLabel: 'Perfil' }} />

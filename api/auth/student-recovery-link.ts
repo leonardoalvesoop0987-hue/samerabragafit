@@ -23,7 +23,6 @@ export default {
       const { data, error } = await auth.auth.getClaims(token);
       const ownerId = data?.claims?.sub;
       if (error || !ownerId) return jsonResponse({ error: 'unauthorized' }, 401);
-      if (data?.claims.aal !== 'aal2') return jsonResponse({ error: 'mfa_required' }, 403);
 
       const admin = createAdminClient();
       const { data: workspace, error: workspaceError } = await admin.from('workspaces')

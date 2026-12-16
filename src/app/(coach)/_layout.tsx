@@ -13,7 +13,7 @@ export default function CoachLayout() {
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.line },
         sceneStyle: { backgroundColor: colors.canvas },
       }}>
-      <Tabs.Screen name="index" options={{ title: 'Painel', tabBarLabel: 'Painel' }} />
+      <Tabs.Screen name="painel" options={{ title: 'Painel', tabBarLabel: 'Painel' }} />
       <Tabs.Screen name="students" options={{ title: 'Alunos', tabBarLabel: 'Alunos' }} />
       <Tabs.Screen name="library" options={{ title: 'Biblioteca', tabBarLabel: 'Biblioteca' }} />
       <Tabs.Screen name="feedbacks" options={{ title: 'Feedbacks', tabBarLabel: 'Feedbacks' }} />

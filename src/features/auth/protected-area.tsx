@@ -1,10 +1,11 @@
-import { Redirect, usePathname } from 'expo-router';
+import { Redirect, usePathname, type Href } from 'expo-router';
 import type { PropsWithChildren } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/constants/theme';
 import type { AccountArea } from './account-area';
 import { useAuth } from './auth-context';
+import { AccountAccessNotice } from './account-entry';
 
 export function ProtectedArea({ expected, allowed, returnTo, children }: PropsWithChildren<{
   expected?: AccountArea;
@@ -12,22 +13,19 @@ export function ProtectedArea({ expected, allowed, returnTo, children }: PropsWi
   returnTo?: string;
 }>) {
   const pathname = usePathname();
-  const { session, isLoading, isOffline, area, mfaState } = useAuth();
+  const { session, isLoading, isOffline, area, areaError } = useAuth();
 
   if (isLoading) {
     return <View style={styles.loading}><ActivityIndicator color={colors.purple} /><Text style={styles.label}>Conferindo seu acesso…</Text></View>;
   }
 
+  if (areaError || (session && !area)) return <AccountAccessNotice />;
   if (!session || !area) {
     return <Redirect href={returnTo ? { pathname: '/login', params: { returnTo } } : '/login'} />;
   }
   if (isOffline && area === 'student' && pathname !== '/training') return <Redirect href="/training" />;
   const permitted = expected ? area === expected : Boolean(allowed?.includes(area));
-  if (!permitted) return <Redirect href={area === 'coach' ? '/(coach)' : '/(student)'} />;
-  if (area === 'coach' && mfaState !== 'ready') {
-    const pathname = mfaState === 'setup-required' ? '/mfa-enroll' : '/mfa-challenge';
-    return <Redirect href={returnTo ? { pathname, params: { next: returnTo } } : pathname} />;
-  }
+  if (!permitted) return <Redirect href={(area === 'coach' ? '/painel' : '/hoje') as Href} />;
   return children;
 }
 
