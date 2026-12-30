@@ -25,3 +25,12 @@ jobs:
 
       - name: Executar testes pgTAP
         run: supabase test db supabase/tests/database/*.test.sql
+
+      - name: Recriar estado anterior à revisão
+        run: supabase db reset --local --version 20261216162428 --no-seed
+
+      - name: Aplicar apenas migrations novas
+        run: supabase migration up --local
+
+      - name: Repetir pgTAP após atualização
+        run: supabase test db supabase/tests/database/*.test.sql
