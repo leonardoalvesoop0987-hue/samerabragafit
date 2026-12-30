@@ -4,9 +4,9 @@ App Android/iOS da consultoria Sâmera Braga. A base usa Expo, React Native, Typ
 
 ## Estado atual
 
-O app mantém demonstrações com dados fictícios separadas das áreas privadas protegidas por sessão e perfil. A autenticação inclui callback web/nativo, recuperação de senha, MFA TOTP para a equipe e convite de aluno por RPC idempotente, confirmação de e-mail e vínculo no banco.
+O app mantém demonstrações com dados fictícios separadas das áreas privadas protegidas por sessão e perfil. A autenticação inclui callback web/nativo, recuperação de senha, sessão por senha para a equipe, com MFA opcional e convite de aluno por RPC idempotente, confirmação de e-mail e vínculo no banco.
 
-As telas privadas incluem painel e menu da consultoria, lista de alunos, catálogo, editor e publicação versionada de rotinas, execução offline em SQLite, histórico/frequência, feedback, configurações, ajuda, finanças, equipe, privacidade, avaliações, arquivos privados, avisos e faturas do aluno. O projeto Supabase `uddzljltlszvhkhnxxpz` tem 11 migrations aplicadas e passou 127 casos pgTAP. O projeto ainda não tem titular, workspace nem contas de teste; o fluxo autenticado depende da configuração de Auth e e-mail. A reprodução de mídia e a retomada offline precisam de verificação em Android e iPhone.
+As telas privadas incluem painel e menu da consultoria, lista de alunos, catálogo, editor e publicação versionada de rotinas, execução offline em SQLite, histórico/frequência, feedback, configurações, ajuda, finanças, equipe, privacidade, avaliações, arquivos privados, avisos e faturas do aluno. O banco de produção `uddzljltlszvhkhnxxpz` tinha 22 versões de migration na auditoria de 30/12/2026. A autenticação aceita senha; papéis, permissões e vínculos continuam sendo verificados no banco. A revisão local contém uma migration adicional para encerrar inícios abandonados, ainda não aplicada em produção. A reprodução de mídia e a retomada offline precisam de verificação em Android e iPhone.
 
 As capturas atuais das páginas estão em [artifacts/previews/revisao-2026-12-05](artifacts/previews/revisao-2026-12-05/README.md). Elas foram feitas com dados fictícios; as rotas privadas sem sessão mostram o login.
 
@@ -58,3 +58,7 @@ npm test
 Copie `.env.example` para `.env.local` e preencha somente valores locais. Não coloque chaves privilegiadas no app. Identificadores e projeto EAS ainda são provisórios e devem ser confirmados pela titular antes de builds externos.
 
 Os perfis EAS estão em `eas.json`: `development`, `preview`, `production-apk`, `production` e `ios-testflight`. Builds remotos e submissões não foram iniciados.
+
+## Revisão de 30/12/2026
+
+O treino salva o início no aparelho antes da chamada ao servidor. A fila tenta enviar ao abrir ou retomar Treinos e ao reconectar; conflitos ficam disponíveis para revisão. O aceite em aparelhos físicos e a entrega de push continuam pendentes. A homologação consultada estava na revisão antiga `eb41b4d` e exigiu acesso Vercel; falta um banco de teste separado para gravar os cenários fictícios.

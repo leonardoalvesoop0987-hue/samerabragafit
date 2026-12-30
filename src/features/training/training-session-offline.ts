@@ -337,7 +337,17 @@ async function sendToServer(client: SupabaseClient, entry: TrainingSessionOutbox
   return parseRpcResult(data);
 }
 
-export async function syncPendingTrainingSessions(
+const activeSyncs = new Map<string, Promise<{ attempted: number; synced: number; conflicts: number; failed: number }>>();
+
+export function syncPendingTrainingSessions(storage: TrainingSessionStorage, client: SupabaseClient, userId: string) {
+  const existing = activeSyncs.get(userId);
+  if (existing) return existing;
+  const pending = syncQueue(storage, client, userId).finally(() => { activeSyncs.delete(userId); });
+  activeSyncs.set(userId, pending);
+  return pending;
+}
+
+async function syncQueue(
   storage: TrainingSessionStorage,
   client: SupabaseClient,
   userId: string,
@@ -345,7 +355,7 @@ export async function syncPendingTrainingSessions(
   const summary = { attempted: 0, synced: 0, conflicts: 0, failed: 0 };
   const entries = await storage.listOutbox(userId);
   for (const entry of entries) {
-    if (entry.status !== 'pending') continue;
+    if (entry.status === 'conflict') break;
     summary.attempted += 1;
     await storage.recordAttempt(userId, entry.sessionId);
     try {
@@ -360,6 +370,7 @@ export async function syncPendingTrainingSessions(
     } catch {
       await storage.recordFailure(userId, entry.sessionId);
       summary.failed += 1;
+      break;
     }
   }
   return summary;

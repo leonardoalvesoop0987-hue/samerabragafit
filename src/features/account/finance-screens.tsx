@@ -1,3 +1,4 @@
+import { amountToCents } from './amount-to-cents';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -43,15 +44,6 @@ const periods: Array<{ value: PlanPeriod; label: string }> = [
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Não foi possível concluir esta ação.';
-}
-
-function amountToCents(value: string) {
-  const normalized = value.trim().replace(/\s|R\$/gi, '');
-  const decimal = normalized.includes(',')
-    ? normalized.replace(/\./g, '').replace(',', '.')
-    : normalized.replace(/[^0-9.]/g, '');
-  const amount = Number(decimal);
-  return Number.isFinite(amount) ? Math.round(amount * 100) : 0;
 }
 
 function centsToInput(value: number) {
@@ -302,6 +294,7 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
         {canManageBilling ? <AccountPanel title={planId ? 'Editar plano' : 'Novo plano'}>
           <AccountField label="Nome do plano" value={planName} onChangeText={setPlanName} placeholder="Ex.: Acompanhamento mensal" maxLength={120} />
           <AccountField label="Valor em reais" value={planAmount} onChangeText={setPlanAmount} keyboardType="decimal-pad" placeholder="Ex.: 180,00" />
+          <Text style={accountStyles.muted}>{amountToCents(planAmount) ? `Valor a salvar: ${formatBrl(amountToCents(planAmount))}` : 'Informe um valor como 180,00 ou 1.234,00.'}</Text>
           <View style={styles.choices}>
             {periods.map((period) => <Choice key={period.value} label={period.label} selected={planPeriod === period.value} onPress={() => setPlanPeriod(period.value)} />)}
           </View>
@@ -338,6 +331,7 @@ function CoachFinanceContent({ userId }: { userId?: string }) {
             </View>
             <AccountField label="Descrição" value={description} onChangeText={setDescription} placeholder="Ex.: Acompanhamento do mês" maxLength={240} />
             <AccountField label="Valor em reais" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="Ex.: 180,00" />
+            <Text style={accountStyles.muted}>{amountToCents(amount) ? `Valor da fatura: ${formatBrl(amountToCents(amount))}` : 'Informe um valor como 180,00 ou 1.234,00.'}</Text>
             <AccountField label={`Vencimento (${timezone})`} value={dueDate} onChangeText={setDueDate} keyboardType="numbers-and-punctuation" placeholder="AAAA-MM-DD" />
             <AccountButton label={saving ? 'Emitindo…' : 'Emitir fatura'} onPress={() => void createInvoice()} disabled={saving || !selectedStudent} />
             <Text style={accountStyles.muted}>O identificador da tentativa é mantido ao repetir uma chamada que falhou. Valores e vencimento são validados no servidor.</Text>

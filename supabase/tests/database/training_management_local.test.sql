@@ -81,5 +81,23 @@ select throws_ok(format('select * from public.publish_training_routine_v2(%L,%L,
 reset role;
 select ok((select count(*)=2 from public.notifications where dedupe_key in
  ('training-start:85000000-0000-0000-0000-000000000001','training-finish:85000000-0000-0000-0000-000000000001')),'avisos distintos sem duplicatas');
+select set_config('test.new_version',id::text,true) from public.training_routine_versions
+  where routine_id=current_setting('test.routine')::uuid order by available_from desc limit 1;
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"81000000-0000-0000-0000-000000000002","role":"authenticated"}',true);
+select ok(public.start_training_session('85000000-0000-0000-0000-000000000003',current_setting('test.routine')::uuid,
+  current_setting('test.new_version')::uuid,now()),'novo início registrado');
+select throws_ok($$select public.close_training_session_start('85000000-0000-0000-0000-000000000003')$$,
+  '42501',null,'aluna não encerra início pela consultoria');
+select set_config('request.jwt.claims','{"sub":"81000000-0000-0000-0000-000000000001","role":"authenticated"}',true);
+select ok(public.close_training_session_start('85000000-0000-0000-0000-000000000003'),'consultoria encerra início autorizado');
+select ok(public.close_training_session_start('85000000-0000-0000-0000-000000000003'),'encerramento repetido é idempotente');
+select set_config('request.jwt.claims','{"sub":"81000000-0000-0000-0000-000000000002","role":"authenticated"}',true);
+select throws_ok(format('select public.start_training_session(%L,%L,%L,now())',
+  '85000000-0000-0000-0000-000000000003',current_setting('test.routine'),current_setting('test.new_version')),
+  '40001',null,'início encerrado não é retomado');
+select ok(public.start_training_session('85000000-0000-0000-0000-000000000004',current_setting('test.routine')::uuid,
+  current_setting('test.new_version')::uuid,now()),'novo início permitido após encerramento');
+reset role;
 select * from finish();
 rollback;

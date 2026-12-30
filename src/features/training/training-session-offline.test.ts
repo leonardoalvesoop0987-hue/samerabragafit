@@ -306,3 +306,18 @@ describe('offline training session contracts', () => {
     expect(await storage.getDraft('student-2', second.sessionId)).not.toBeNull();
   });
 });
+
+it('compartilha o envio simultâneo da mesma conta', async () => {
+  const storage = new MemoryTrainingSessionStorage();
+  const draft = completedDraft('student-concurrent');
+  const payload = toTrainingSessionPayload(draft);
+  await storage.enqueue(draft.userId, draft, payload);
+  const rpc = jest.fn(() => Promise.resolve({ data: [serverResult('synced', payload)], error: null }));
+  const client = fakeClient(rpc);
+  const [first, second] = await Promise.all([
+    syncPendingTrainingSessions(storage, client, draft.userId),
+    syncPendingTrainingSessions(storage, client, draft.userId),
+  ]);
+  expect(first).toEqual(second);
+  expect(rpc).toHaveBeenCalledTimes(1);
+});

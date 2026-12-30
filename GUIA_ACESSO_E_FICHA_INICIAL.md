@@ -21,7 +21,7 @@ Se a titular perder a senha, repita a recuperação na conta existente. A redefi
 - Na entrada pública, a aluna escolhe Criar conta de aluna. Ela pode abrir o convite individual ou enviar nome e e-mail para a fila da consultoria.
 - Em Alunos, a consultoria aprova ou recusa a solicitação. A aprovação cria ou reaproveita o vínculo pendente. Copie o convite e envie-o pelo canal privado à pessoa identificada. A reemissão revoga o link anterior.
 - O convite assistido confia na entrega privada ao destinatário identificado. A aluna escolhe a senha, ou entra na conta existente para aceitar o vínculo. Se o Auth já criou a conta e o aceite falhou, entre novamente e retome o convite.
-- Uma resposta pública repetida mantém a mesma mensagem. O sistema limita a frequência e evita pedidos duplicados. Pedidos pendentes e recusados têm prazo de retenção. A fila respeita o workspace e a permissão de gestão com MFA.
+- Uma resposta pública repetida mantém a mesma mensagem. O sistema limita a frequência e evita pedidos duplicados. Pedidos pendentes e recusados têm prazo de retenção. A fila respeita o workspace e a permissão de gestão e vínculo ativo.
 
 ## Entrega de e-mail
 
@@ -36,11 +36,11 @@ Referências [SMTP no Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
 
 ## Ficha inicial
 
-A coleta começa desativada. A titular, com MFA, deve confirmar a finalidade, a base legal, o prazo de retenção e o aviso de privacidade antes de habilitá-la em Alunos. Esta versão atende adultas. A primeira gravação exige declaração de maioridade. Antes de atender menores, a consultoria precisa definir o procedimento adequado de verificação e participação do responsável.
+A coleta começa desativada. A titular deve confirmar a finalidade, a base legal, o prazo de retenção e o aviso de privacidade antes de habilitá-la em Alunos. Esta versão atende adultas. A primeira gravação exige declaração de maioridade. Antes de atender menores, a consultoria precisa definir o procedimento adequado de verificação e participação do responsável.
 
 A aluna pode pular a ficha e abrir o atalho em Perfil. Os campos são opcionais. Peso aceita até duas casas decimais, de 1 a 500 kg. Altura aceita de 50 a 260 cm, idade de 18 a 120 anos, frequência de 1 a 7 dias por semana e duração de 5 a 360 minutos. A consultoria deve confirmar esses limites antes da coleta real. A idade registra a data da informação. A ficha mantém apenas a versão atual e não calcula IMC.
 
-Em Perfil, a aluna pode editar ou limpar a ficha com confirmação. Se duas sessões editarem a mesma versão, a tela pede recarga antes de salvar. A titular consulta a ficha em Alunos, no detalhe da aluna, após MFA. A consulta exige vínculo ativo. Colaboradoras não recebem acesso à ficha nesta versão.
+Em Perfil, a aluna pode editar ou limpar a ficha com confirmação. Se duas sessões editarem a mesma versão, a tela pede recarga antes de salvar. A titular consulta a ficha em Alunos, no detalhe da aluna, com permissão de titular. A consulta exige vínculo ativo. Colaboradoras não recebem acesso à ficha nesta versão.
 
 Evite inserir lesões, dor, gestação, diagnósticos, medicação ou fotos nos campos livres. Questões de saúde devem ser tratadas pelo canal privado definido pela consultoria. A política de privacidade e o procedimento de retenção e exclusão devem ser revisados pela responsável antes de habilitar a coleta.
 
@@ -50,3 +50,7 @@ Evite inserir lesões, dor, gestação, diagnósticos, medicação ou fotos nos 
 - Rode `npm run typecheck`, `npm test` e `npm run lint`. O script `scripts/test-intake-postgres-local.sh` usa PostgreSQL local isolado com simulação de Auth para verificar as regras de banco.
 - Confira convite assistido, confirmação por e-mail, recuperação e MFA com contas fictícias. Verifique a PWA instalada, o Safari no iPhone, o teclado e a retomada offline em aparelho real.
 - A publicação, a aplicação em produção, a configuração do provedor e o envio do link da titular exigem acesso autorizado aos respectivos ambientes.
+
+## Política de acesso vigente
+
+A sessão por senha atende à entrada da consultoria. O MFA cadastrado é preservado e não é exigido para as ações de gestão nesta versão. O servidor verifica papel, permissão e workspace. A recuperação da titular preserva o usuário e o vínculo existentes. Valide o recebimento de links em homologação com destinos de teste.

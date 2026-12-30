@@ -48,3 +48,14 @@ describe('destinos de entrada', () => {
     }
   });
 });
+
+describe('retorno ao detalhe do treino', () => {
+  const path = '/training-session-detail?sessionId=123e4567-e89b-12d3-a456-426614174000';
+  it('preserva apenas o detalhe permitido para a consultoria', () => {
+    expect(safePostLoginPath(path, 'coach')).toBe(path);
+    expect(safePostLoginPath(path, 'student')).toBeNull();
+    expect(safePostLoginPath(path + '&next=evil', 'coach')).toBeNull();
+    expect(safePostLoginPath('/training-session-detail?sessionId=invalid', 'coach')).toBeNull();
+    expect(safeEmailCallbackPath(path)).toBeNull();
+  });
+});

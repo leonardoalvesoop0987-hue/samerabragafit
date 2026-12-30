@@ -45,6 +45,7 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
   const [finishReview, setFinishReview] = useState<'completed' | 'partial' | null>(null);
   const draftRef = useRef<TrainingSessionDraft | null>(null);
   const finishingRef = useRef(false);
+  const startingRef = useRef(false);
 
   function setCurrent(next: TrainingSessionDraft | null) {
     draftRef.current = next;
@@ -102,25 +103,32 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
   }
 
   async function start() {
-    if (!storage || !routine) return;
+    if (!storage || !routine || startingRef.current) return;
+    startingRef.current = true;
     setBusy(true);
     setError('');
     setNotice('');
     try {
       const next = createTrainingSessionDraft(userId, routine);
+      await storage.saveDraft(userId, next);
+      setCurrent(next);
       if (client && !offline) {
         try { await registerStart(client, next); }
         catch (e) {
           if (e && typeof e === 'object' && 'code' in e && ['40001','42501','22023'].includes(String(e.code))) {
-            throw new Error('Este treino já está em andamento em outro aparelho ou a ficha foi atualizada. Atualize os treinos antes de iniciar.');
+            const paused = pauseTrainingSession(next);
+            setCurrent(paused);
+            await storage.saveDraft(userId, paused);
+            setError('O servidor recusou o início. Atualize os treinos ou peça à consultoria para revisar a sessão em andamento.');
+          } else {
+            setNotice('Treino salvo neste aparelho. O início será reenviado com a mesma sessão quando a conexão voltar.');
           }
         }
       }
-      await storage.saveDraft(userId, next);
-      setCurrent(next);
     } catch (startError) {
       setError(startError instanceof Error ? startError.message : 'Não foi possível iniciar o treino.');
     } finally {
+      startingRef.current = false;
       setBusy(false);
     }
   }
@@ -128,8 +136,39 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
   useEffect(() => {
     const current = draftRef.current;
     if (!client || offline || !current || !['active','paused'].includes(current.status)) return;
-    void registerStart(client, current).catch(() => undefined);
+    let active = true;
+    void registerStart(client, current).catch((e: unknown) => {
+      if (!active) return;
+      if (e && typeof e === 'object' && 'code' in e && ['40001','42501','22023'].includes(String(e.code))) {
+        setError('O servidor recusou o início. Peça à consultoria para revisar a sessão em andamento.');
+      } else setNotice('O início permanece salvo neste aparelho até a conexão voltar.');
+    });
+    return () => { active = false; };
   }, [client, offline, draft?.sessionId, draft?.status]);
+
+  useEffect(() => {
+    if (!storage || !client || offline) return;
+    let active = true;
+    const send = async () => {
+      try {
+        const queue = await storage.listOutbox(userId);
+        if (!queue.length || !active) return;
+        setNotice('Enviando sessões salvas…');
+        const result = await syncPendingTrainingSessions(storage, client, userId);
+        const remaining = await storage.listOutbox(userId);
+        if (!active) return;
+        setPendingCount(remaining.length);
+        setConflictSessionId(remaining.find(entry => entry.status === 'conflict')?.sessionId ?? null);
+        const current = draftRef.current;
+        if (current?.status === 'queued') setCurrent(await storage.getDraft(userId, current.sessionId));
+        if (active) setNotice(result.conflicts ? 'Há uma divergência para revisar.' : result.failed ? 'A sessão continua na fila local.' : result.synced ? 'Treino e feedback enviados.' : 'Sessões aguardam revisão.');
+      } catch { if (active) setNotice('A sessão continua na fila local.'); }
+    };
+    void send();
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') void send(); });
+    if (typeof window !== 'undefined') window.addEventListener('online', send);
+    return () => { active = false; subscription.remove(); if (typeof window !== 'undefined') window.removeEventListener('online', send); };
+  }, [storage, client, offline, userId]);
 
   async function updateSet(setId: string, patch: Parameters<typeof updateTrainingSessionSet>[2]) {
     const current = draftRef.current;
@@ -228,6 +267,13 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
     }
   }
 
+  async function reviewConflict() {
+    if (!storage || !conflictSessionId) return;
+    const saved = await storage.getDraft(userId, conflictSessionId);
+    if (saved) setCurrent(saved);
+    else setError('Não foi possível abrir a cópia local do conflito.');
+  }
+
   async function resolveConflict(choice: 'keep_local' | 'keep_server') {
     if (!storage || !client || !conflictSessionId) return;
     setBusy(true);
@@ -262,6 +308,7 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
         {routine ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void start()} style={styles.primary}>
           <Text style={styles.primaryText}>{busy ? 'Preparando…' : offline ? 'Iniciar treino offline' : 'Iniciar treino'}</Text>
         </Pressable> : null}
+        {conflictSessionId ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void reviewConflict()} style={styles.secondary}><Text style={styles.secondaryText}>Revisar divergência</Text></Pressable> : null}
         {pendingCount > 0 ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void syncNow()} style={styles.secondary}><Text style={styles.secondaryText}>Sincronizar sessões</Text></Pressable> : null}
         {notice ? <Text accessibilityRole="status" style={styles.notice}>{notice}</Text> : null}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -277,6 +324,8 @@ export function TrainingSessionRunner({ userId, routine, client, offline }: {
         <Text style={styles.body}>{hasConflict
           ? 'A sessão já existe no servidor com conteúdo diferente. Escolha qual versão deve ficar.'
           : 'O treino e o feedback estão guardados neste aparelho até a confirmação do servidor.'}</Text>
+        {conflictSessionId && !hasConflict ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void reviewConflict()} style={styles.secondary}><Text style={styles.secondaryText}>Revisar divergência</Text></Pressable> : null}
+        {!hasConflict && routine ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void start()} style={styles.secondary}><Text style={styles.secondaryText}>Iniciar outro treino</Text></Pressable> : null}
         {hasConflict ? <>
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => void resolveConflict('keep_server')} style={styles.secondary}><Text style={styles.secondaryText}>Manter versão do servidor</Text></Pressable>
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => void resolveConflict('keep_local')} style={styles.primary}><Text style={styles.primaryText}>Manter minha versão</Text></Pressable>

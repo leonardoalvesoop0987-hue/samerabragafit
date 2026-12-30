@@ -1,9 +1,11 @@
+import { isAllowedPushPath } from '@/lib/push-routes';
 import type { AccountArea } from './account-area';
 
 const postLoginRoutes = {
   '/painel': ['coach'],
   '/hoje': ['student'],
   '/training': ['student'],
+  '/privacy': ['coach', 'student'],
   '/students': ['coach'],
   '/library': ['coach'],
   '/feedbacks': ['coach'],
@@ -35,8 +37,11 @@ function internalPath(value: string | null | undefined) {
 }
 
 export function safePostLoginPath(value: string | null | undefined, area: AccountArea) {
+  if (typeof value === 'string' && isAllowedPushPath(value) && value.startsWith('/training-session-detail?')) {
+    return area === 'coach' ? value : null;
+  }
   const path = internalPath(value);
-  if (!path || !(path in postLoginRoutes)) return null;
+  if (!path || !Object.prototype.hasOwnProperty.call(postLoginRoutes, path)) return null;
   const permittedAreas: readonly AccountArea[] = postLoginRoutes[path as SafeInternalRoute];
   return permittedAreas.includes(area) ? path as SafeInternalRoute : null;
 }
