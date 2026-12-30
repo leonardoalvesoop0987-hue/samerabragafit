@@ -23,6 +23,9 @@ values ('75000000-0000-0000-0000-000000000001', '72000000-0000-0000-0000-0000000
 insert into public.training_routine_versions (id, workspace_id, routine_id, version_number, title, notes, created_by)
 values ('76000000-0000-0000-0000-000000000001', '72000000-0000-0000-0000-000000000001', '75000000-0000-0000-0000-000000000001', 1, 'Treino A', '', '71000000-0000-0000-0000-000000000001');
 
+update public.training_routine_versions set available_from = now() - interval '1 hour'
+where id = '76000000-0000-0000-0000-000000000001';
+
 update public.training_routines set current_version_id = '76000000-0000-0000-0000-000000000001'
 where id = '75000000-0000-0000-0000-000000000001';
 

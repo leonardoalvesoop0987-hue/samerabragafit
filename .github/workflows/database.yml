@@ -24,4 +24,4 @@ jobs:
         run: supabase db reset --local
 
       - name: Executar testes pgTAP
-        run: supabase test db
+        run: supabase test db supabase/tests/database/*.test.sql

@@ -1,6 +1,6 @@
 begin;
 
-select plan(66);
+select plan(67);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -154,7 +154,12 @@ select is((public.begin_workspace_file_upload(
   '5b000000-0000-0000-0000-000000000001', 'comprovante.pdf', 'application/pdf', 4096,
   'document', '5c000000-0000-0000-0000-000000000003', current_setting('test.invoice')::uuid
 )).upload_status, 'pending', 'o registro fica pendente até confirmar o objeto');
-select is((select count(*)::integer from public.workspace_files where id = current_setting('test.proof')::uuid), 0, 'aluno não lê metadados de um upload incompleto');
+select is((select count(*)::integer from public.workspace_files where id = current_setting('test.proof')::uuid), 1, 'autora pode retomar o próprio upload pendente');
+select set_config('request.jwt.claim.sub', '59000000-0000-0000-0000-000000000003', true);
+select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000003","role":"authenticated"}', true);
+select is((select count(*)::integer from public.workspace_files where id = current_setting('test.proof')::uuid), 0, 'outra aluna não lê upload pendente');
+select set_config('request.jwt.claim.sub', '59000000-0000-0000-0000-000000000002', true);
+select set_config('request.jwt.claims', '{"sub":"59000000-0000-0000-0000-000000000002","role":"authenticated","aal":"aal1"}', true);
 select set_config('test.file', (public.register_workspace_file(
   '5b000000-0000-0000-0000-000000000001', 'progresso.png', 'image/png', 2048, 'progress_photo'
 )).id::text, true);
